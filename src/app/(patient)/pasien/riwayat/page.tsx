@@ -130,6 +130,7 @@ export default async function PatientMedicalHistoryPage() {
                     </p>
                   </div>
 
+                  {v.paymentId && <Button asChild variant="outline" size="sm"><a href={`/api/kuitansi/${v.paymentId}`}>Unduh Kuitansi</a></Button>}
                   <StatusBadge variant="success" icon={CheckCircle2}>
                     Selesai diperiksa
                   </StatusBadge>

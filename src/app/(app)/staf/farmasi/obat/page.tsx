@@ -176,6 +176,15 @@ export default async function InventoryPage({
               </div>
 
               <div className="space-y-1.5">
+                <Label htmlFor="med-drug-class">Golongan obat</Label>
+                <NativeSelect id="med-drug-class" name="drugClass" defaultValue={edit?.drugClass ?? ""}>
+                  <option value="">Belum diklasifikasikan</option>
+                  <option value="OTC">Obat Bebas</option>
+                  <option value="LIMITED_OTC">Obat Bebas Terbatas</option>
+                  <option value="PRESCRIPTION">Obat Keras</option>
+                </NativeSelect>
+              </div>
+              <div className="space-y-1.5">
                 <Label htmlFor="med-form">Bentuk sediaan</Label>
                 <Input
                   id="med-form"
@@ -374,7 +383,7 @@ export default async function InventoryPage({
                       </div>
 
                       <p className="text-ink-soft text-sm">
-                        {m.category || "Tanpa kategori"}, {m.dosageForm}, {m.unit}, Rp
+                        {m.drugClass === "OTC" ? "Obat Bebas" : m.drugClass === "LIMITED_OTC" ? "Obat Bebas Terbatas" : m.drugClass === "PRESCRIPTION" ? "Obat Keras" : "Golongan belum diisi"} · {m.category || "Tanpa kategori"}, {m.dosageForm}, {m.unit}, Rp
                         {Number(m.price).toLocaleString("id-ID")}
                       </p>
 

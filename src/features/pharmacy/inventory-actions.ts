@@ -3,7 +3,7 @@
 import { db } from "@/lib/db";
 import { jakartaTodayStr, parseDateOnlyUtc } from "@/lib/date";
 import { requireStaffType } from "@/lib/rbac";
-import { Prisma } from "@prisma/client";
+import { DrugClass, Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -27,13 +27,15 @@ export async function saveMedicine(fd: FormData): Promise<void> {
   const code = formText(fd, "code", 50).toUpperCase();
   const name = formText(fd, "name");
   const category = formText(fd, "category", 100);
+  const drugClass = formText(fd, "drugClass");
+  if (drugClass && !Object.values(DrugClass).includes(drugClass as DrugClass)) redirect(`${base}?error=invalid`);
   const dosageForm = formText(fd, "dosageForm", 50);
   const unit = formText(fd, "unit", 50);
   const price = number(fd, "price");
   const minimumStock = number(fd, "minimumStock");
   if (!code || !name || !dosageForm || !unit || !Number.isFinite(price) || price < 0 || price > 9999999999 || !Number.isSafeInteger(minimumStock) || minimumStock < 0 || minimumStock > 1000000) redirect(`${base}?error=invalid`);
   try {
-    const data = { code, name, category: category || null, dosageForm, unit, price: new Prisma.Decimal(price.toFixed(2)), minimumStock };
+    const data = { code, name, category: category || null, drugClass: drugClass ? drugClass as DrugClass : null, dosageForm, unit, price: new Prisma.Decimal(price.toFixed(2)), minimumStock };
     if (id) {
       const result = await db.medicine.updateMany({ where: { id }, data });
       if (!result.count) throw new Error("notfound");
