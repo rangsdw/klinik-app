@@ -1,3 +1,4 @@
+
 "use server";
 
 import { db } from "@/lib/db";
@@ -8,80 +9,267 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 const base = "/staf/farmasi/obat";
+const LEGACY_BATCH = "LEGACY-PERLU-VERIFIKASI";
+
 function revalidateInventoryAndDoctorPages() {
   revalidatePath(base);
   revalidatePath("/staf/farmasi");
   revalidatePath("/dokter/obat");
   revalidatePath("/dokter/periksa");
 }
-const formText = (fd: FormData, key: string, max = 150) => String(fd.get(key) ?? "").trim().slice(0, max);
-const number = (fd: FormData, key: string) => Number(fd.get(key));
+
+const formText = (fd: FormData, key: string, max = 150) =>
+  String(fd.get(key) ?? "").trim().slice(0, max);
+
+const number = (fd: FormData, key: string) =>
+  Number(fd.get(key));
+
 function errorMessage(error: unknown) {
-  if (error instanceof Error && ["invalid", "duplicate", "notfound", "expired", "legacy", "stock"].includes(error.message)) return error.message;
+  if (
+    error instanceof Error &&
+    ["invalid", "duplicate", "notfound", "expired", "legacy", "stock"].includes(
+      error.message
+    )
+  ) {
+    return error.message;
+  }
+
   return "failed";
 }
 
+// Tambah dan edit master obat
 export async function saveMedicine(fd: FormData): Promise<void> {
   await requireStaffType("PHARMACY");
+
   const id = formText(fd, "id");
   const code = formText(fd, "code", 50).toUpperCase();
   const name = formText(fd, "name");
   const category = formText(fd, "category", 100);
   const drugClass = formText(fd, "drugClass");
-  if (drugClass && !Object.values(DrugClass).includes(drugClass as DrugClass)) redirect(`${base}?error=invalid`);
+
+  if (
+    drugClass &&
+    !Object.values(DrugClass).includes(drugClass as DrugClass)
+  ) {
+    redirect(`${base}?error=invalid`);
+  }
+
   const dosageForm = formText(fd, "dosageForm", 50);
   const unit = formText(fd, "unit", 50);
   const price = number(fd, "price");
   const minimumStock = number(fd, "minimumStock");
-  if (!code || !name || !dosageForm || !unit || !Number.isFinite(price) || price < 0 || price > 9999999999 || !Number.isSafeInteger(minimumStock) || minimumStock < 0 || minimumStock > 1000000) redirect(`${base}?error=invalid`);
+
+  if (
+    !code ||
+    !name ||
+    !dosageForm ||
+    !unit ||
+    !Number.isFinite(price) ||
+    price < 0 ||
+    price > 9999999999 ||
+    !Number.isSafeInteger(minimumStock) ||
+    minimumStock < 0 ||
+    minimumStock > 1000000
+  ) {
+    redirect(`${base}?error=invalid`);
+  }
+
   try {
-    const data = { code, name, category: category || null, drugClass: drugClass ? drugClass as DrugClass : null, dosageForm, unit, price: new Prisma.Decimal(price.toFixed(2)), minimumStock };
+    const data = {
+      code,
+      name,
+      category: category || null,
+      drugClass: drugClass ? (drugClass as DrugClass) : null,
+      dosageForm,
+      unit,
+      price: new Prisma.Decimal(price.toFixed(2)),
+      minimumStock,
+    };
+
     if (id) {
-      const result = await db.medicine.updateMany({ where: { id }, data });
-      if (!result.count) throw new Error("notfound");
+      const result = await db.medicine.updateMany({
+        where: { id },
+        data,
+      });
+
+      if (!result.count) {
+        throw new Error("notfound");
+      }
     } else {
-      await db.medicine.create({ data: { ...data, stock: 0 } });
+      await db.medicine.create({
+        data: {
+          ...data,
+          stock: 0,
+        },
+      });
     }
   } catch (e) {
-    redirect(`${base}?error=${e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002" ? "duplicate" : errorMessage(e)}`);
+    redirect(
+      `${base}?error=${
+        e instanceof Prisma.PrismaClientKnownRequestError &&
+        e.code === "P2002"
+          ? "duplicate"
+          : errorMessage(e)
+      }`
+    );
   }
+
   revalidateInventoryAndDoctorPages();
   redirect(`${base}?success=1`);
 }
 
+// Mengaktifkan atau menonaktifkan obat
 export async function setMedicineActive(fd: FormData): Promise<void> {
   await requireStaffType("PHARMACY");
+
   const id = formText(fd, "id");
   const active = formText(fd, "active") === "yes";
-  if (!id) redirect(`${base}?error=invalid`);
-  await db.medicine.updateMany({ where: { id }, data: { isActive: active } });
+
+  if (!id) {
+    redirect(`${base}?error=invalid`);
+  }
+
+  await db.medicine.updateMany({
+    where: { id },
+    data: {
+      isActive: active,
+    },
+  });
+
   revalidateInventoryAndDoctorPages();
   redirect(`${base}?success=1`);
 }
 
+// Penerimaan stok dan batch obat
 export async function receiveStock(fd: FormData): Promise<void> {
   const user = await requireStaffType("PHARMACY");
+
   const medicineId = formText(fd, "medicineId");
   const batchNumber = formText(fd, "batchNumber", 100).toUpperCase();
+
+  // Kode batch legacy hanya digunakan untuk migrasi data lama.
+  // Tidak diperbolehkan untuk penerimaan stok baru.
+  if (batchNumber === LEGACY_BATCH) {
+    redirect(`${base}?error=invalid`);
+  }
+
   const expiryText = formText(fd, "expiryDate", 10);
   const quantity = number(fd, "quantity");
   const note = formText(fd, "note", 255);
+
   const expiryDate = new Date(`${expiryText}T00:00:00.000Z`);
-  if (!medicineId || !batchNumber || !/^\d{4}-\d{2}-\d{2}$/.test(expiryText) || Number.isNaN(expiryDate.getTime()) || expiryDate.toISOString().slice(0, 10) !== expiryText || expiryDate <= parseDateOnlyUtc(jakartaTodayStr()) || !Number.isSafeInteger(quantity) || quantity <= 0 || quantity > 1000000) redirect(`${base}?error=invalid`);
+  const today = parseDateOnlyUtc(jakartaTodayStr());
+
+  // Validasi penerimaan stok.
+  if (
+    !medicineId ||
+    !batchNumber ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(expiryText) ||
+    Number.isNaN(expiryDate.getTime()) ||
+    expiryDate.toISOString().slice(0, 10) !== expiryText ||
+    expiryDate <= today ||
+    !Number.isSafeInteger(quantity) ||
+    quantity <= 0 ||
+    quantity > 1000000
+  ) {
+    redirect(`${base}?error=invalid`);
+  }
+
   try {
-    await db.$transaction(async tx => {
-      const medicine = await tx.medicine.findFirst({ where: { id: medicineId, isActive: true } });
-      if (!medicine) throw new Error("notfound");
-      const batch = await tx.medicineBatch.upsert({
-        where: { medicineId_batchNumber: { medicineId, batchNumber } },
-        create: { medicineId, batchNumber, expiryDate, quantity },
-        update: { quantity: { increment: quantity } },
-      });
-      if (batch.expiryDate.toISOString().slice(0, 10) !== expiryText) throw new Error("invalid");
-      const updated = await tx.medicine.update({ where: { id: medicineId }, data: { stock: { increment: quantity } } });
-      await tx.stockLog.create({ data: { medicineId, batchId: batch.id, type: "IN", quantity, balanceAfter: updated.stock, actorId: user.id, note: note || "Penerimaan stok" } });
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
-  } catch (e) { redirect(`${base}?error=${errorMessage(e)}`); }
+    await db.$transaction(
+      async (tx) => {
+        const medicine = await tx.medicine.findFirst({
+          where: {
+            id: medicineId,
+            isActive: true,
+          },
+        });
+
+        if (!medicine) {
+          throw new Error("notfound");
+        }
+
+        // Periksa apakah nomor batch sudah tersedia.
+        const existingBatch = await tx.medicineBatch.findUnique({
+          where: {
+            medicineId_batchNumber: {
+              medicineId,
+              batchNumber,
+            },
+          },
+        });
+
+        // Nomor batch yang sama harus memiliki expiry yang sama.
+        if (
+          existingBatch &&
+          existingBatch.expiryDate.toISOString().slice(0, 10) !==
+            expiryText
+        ) {
+          throw new Error("invalid");
+        }
+
+        // Buat batch baru atau tambah jumlah batch yang tersedia.
+        const batch = await tx.medicineBatch.upsert({
+          where: {
+            medicineId_batchNumber: {
+              medicineId,
+              batchNumber,
+            },
+          },
+          create: {
+            medicineId,
+            batchNumber,
+            expiryDate,
+            quantity,
+          },
+          update: {
+            quantity: {
+              increment: quantity,
+            },
+          },
+        });
+
+        // Pastikan tanggal kedaluwarsa tetap konsisten.
+        if (
+          batch.expiryDate.toISOString().slice(0, 10) !== expiryText
+        ) {
+          throw new Error("invalid");
+        }
+
+        // Tambahkan stok pada master obat.
+        const updated = await tx.medicine.update({
+          where: {
+            id: medicineId,
+          },
+          data: {
+            stock: {
+              increment: quantity,
+            },
+          },
+        });
+
+        // Catat transaksi stok masuk pada kartu stok.
+        await tx.stockLog.create({
+          data: {
+            medicineId,
+            batchId: batch.id,
+            type: "IN",
+            quantity,
+            balanceAfter: updated.stock,
+            actorId: user.id,
+            note: note || "Penerimaan stok",
+          },
+        });
+      },
+      {
+        isolationLevel:
+          Prisma.TransactionIsolationLevel.Serializable,
+      }
+    );
+  } catch (e) {
+    redirect(`${base}?error=${errorMessage(e)}`);
+  }
+
   revalidateInventoryAndDoctorPages();
   redirect(`${base}?success=1`);
 }
