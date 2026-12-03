@@ -121,6 +121,7 @@ export type PatientVisitHistoryItem = {
   pulseRate: number | null;
   pharmacyStatus: PharmacyStatus;
   dispensedAt: string | null;
+  paymentId: string | null;
   prescriptions: PatientVisitPrescription[];
 };
 
@@ -151,6 +152,7 @@ export async function listMedicalHistoryForPatient(
       pulseRate: true,
       pharmacyStatus: true,
       pharmacyDispensedAt: true,
+      payment: { select: { id: true } },
       doctor: { select: { name: true } },
       appointment: {
         select: {
@@ -192,6 +194,7 @@ export async function listMedicalHistoryForPatient(
     bodyWeight: r.bodyWeight,
     pulseRate: r.pulseRate,
     pharmacyStatus: r.pharmacyStatus,
+    paymentId: r.payment?.id ?? null,
     dispensedAt: r.pharmacyDispensedAt ? r.pharmacyDispensedAt.toISOString() : null,
     prescriptions: r.prescriptions.map((p) => ({
       id: p.id,
