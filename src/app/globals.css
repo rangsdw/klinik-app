@@ -1,7 +1,7 @@
-/* Hallmark · shape: Counter (public) + app screens · genre: editorial · theme: custom (locked by brief) · job: sign up · idea: "the queue ticket on your phone is the clinic's promise" · vibe: "calm teal clinic, quiet paper, no waiting" · hero: Stage, text 5 / product sample 7 · nav: edge-aligned wordmark, four links, two actions · footer: contact ledger, hours and address as their own block · imagery: the product (patient ticket built in a slot) · signature: the queue ticket card showing a patient's own number
+/* Hallmark · redesign: full · shape: Stage · genre: editorial · theme: custom (locked pine-teal klinik) · job: book · idea: "care you can see before you book" · vibe: "sunlit pine-teal clinic, composed editorial clarity" · hero: Poster, full-bleed photo with directional scrim · nav: sticky single-line wordmark, five links, auth actions · footer: editorial brand over directory links · imagery: two local generated clinic photographs (hero-clinic.jpg, about-team.jpg) · signature: sunlit full-bleed clinical greeting over pine-teal scrim
  * paper: #F8FAFC (slate-50) · surface: absolute · accent: #0F766E (primary-700) · display: Plus Jakarta Sans · body: Plus Jakarta Sans
- * axes: slate paper / Plus Jakarta Sans / teal · posture: Stage · contrast: pass · fold: pass · v2.0.0 */
-/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V3 · weakest: V, the brief fixes the section list (cara kerja, layanan, jadwal, kontak); varied it by setting cara kerja as one numbered ledger and kontak as the closing practical block instead of cards */
+ * axes: slate paper / Plus Jakarta Sans / pine-teal · posture: Poster · contrast: pass · fold: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P5 H5 E4 S5 R4 V5 · weakest: R, kept the six structured bands requested by the category (hero, tentang, layanan, cara kerja, jadwal, kontak) while keeping copy to 1-2 lines per item and separating seams across paper, surface, and primary-50 washes */
 /* Hallmark · waive 74 · slate neutrals and teal-600/700 scale pinned by the brief section B · the clinic brief pins slate and the teal primary scale by hex */
 /* Hallmark · waive 7b · card surface #ffffff on slate-50 paper, brief section B says permukaan kartu putih · the clinic brief pins white cards on #F8FAFC paper */
 /* Hallmark · dismissed F18 · data-slot="label" is the shadcn/ui component marker on form labels, not an image slot */
@@ -29,6 +29,16 @@
   --color-primary-700: #0f766e;
   --color-primary-800: #115e59;
   --color-primary-900: #134e4a;
+
+  /* Landing Poster Hero & Tentang wash (pine-teal) */
+  --color-hero-deep: #0b3b37;
+  --color-hero-mid: #0f5650;
+  --color-hero-ink: #f4fbf9;
+  --color-hero-ink-soft: #d7f3ef;
+  --color-hero-glass: rgb(11 59 55 / 0.72);
+  --color-hero-glass-edge: rgb(204 251 241 / 0.24);
+  --color-about-wash: #e6f6f3;
+  --color-nav-surface: rgb(248 250 252 / 0.94);
 
   /* Accent — biru lembut untuk info / link sekunder */
   --color-accent-50: #eff6ff;
@@ -189,6 +199,28 @@
   }
   .tabular {
     font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Scrim arah kiri-ke-kanan untuk keterbacaan teks putih di hero tanpa menutup wajah di kanan */
+.hero-scrim {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--color-hero-deep) 88%, transparent) 0%,
+    color-mix(in srgb, var(--color-hero-mid) 72%, transparent) 55%,
+    color-mix(in srgb, var(--color-hero-deep) 84%, transparent) 100%
+  );
+}
+
+@media (min-width: 1024px) {
+  .hero-scrim {
+    background: linear-gradient(
+      96deg,
+      var(--color-hero-deep) 0%,
+      color-mix(in srgb, var(--color-hero-deep) 86%, transparent) 34%,
+      color-mix(in srgb, var(--color-hero-mid) 46%, transparent) 58%,
+      color-mix(in srgb, var(--color-hero-deep) 14%, transparent) 100%
+    );
   }
 }
 

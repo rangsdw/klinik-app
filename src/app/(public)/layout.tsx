@@ -21,29 +21,34 @@ export default async function PublicLayout({ children }: { children: React.React
             <p className="text-ink-muted max-w-xs text-sm">{clinicConfig.tagline}</p>
           </div>
           <nav aria-label="Tautan bawah">
-            <ul className="grid grid-cols-2 gap-x-10 gap-y-2 text-[0.9375rem]">
+            <ul className="grid grid-cols-2 gap-x-10 gap-y-2.5 text-[0.9375rem]">
               <li>
-                <Link href="/#layanan" className="text-ink-soft hover:text-primary-800">
-                  Layanan
+                <Link href="/#tentang" className="text-ink-soft hover:text-primary-800 whitespace-nowrap">
+                  Tentang klinik
                 </Link>
               </li>
               <li>
-                <Link href="/masuk" className="text-ink-soft hover:text-primary-800">
+                <Link href="/masuk" className="text-ink-soft hover:text-primary-800 whitespace-nowrap">
                   Masuk
                 </Link>
               </li>
               <li>
-                <Link href="/#jadwal" className="text-ink-soft hover:text-primary-800">
-                  Jadwal dokter
+                <Link href="/#layanan" className="text-ink-soft hover:text-primary-800 whitespace-nowrap">
+                  Layanan
                 </Link>
               </li>
               <li>
-                <Link href="/daftar" className="text-ink-soft hover:text-primary-800">
+                <Link href="/daftar" className="text-ink-soft hover:text-primary-800 whitespace-nowrap">
                   Daftar pasien
                 </Link>
               </li>
               <li>
-                <Link href="/#kontak" className="text-ink-soft hover:text-primary-800">
+                <Link href="/#jadwal" className="text-ink-soft hover:text-primary-800 whitespace-nowrap">
+                  Jadwal dokter
+                </Link>
+              </li>
+              <li>
+                <Link href="/#kontak" className="text-ink-soft hover:text-primary-800 whitespace-nowrap">
                   Kontak
                 </Link>
               </li>

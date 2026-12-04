@@ -1,8 +1,10 @@
 import Link from "next/link";
 import {
+  CalendarCheck2,
   CalendarDays,
   Clock,
   ClipboardPlus,
+  FileHeart,
   Mail,
   MapPin,
   Phone,
@@ -12,41 +14,58 @@ import {
   UsersRound,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { QueueTicket } from "@/components/landing/queue-ticket";
 import { clinicConfig } from "@/config/clinic";
 import { getCurrentUser } from "@/lib/rbac";
 import { homeFor } from "@/lib/roles";
 import { getPublicDoctorSchedules } from "@/features/appointments/queries";
 import { DAY_DISPLAY_ORDER, DAY_LABEL } from "@/features/appointments/schemas";
 
-const STEPS = [
-  { title: "Daftar", text: "Satu akun untuk Anda dan keluarga." },
-  { title: "Buat janji", text: "Pilih dokter dan jam yang kosong." },
-  { title: "Pantau antrean", text: "Datang saat nomor Anda hampir dipanggil." },
-  { title: "Berobat", text: "Periksa, ambil obat, lalu bayar." },
-];
-
 const SERVICES = [
   {
     icon: Stethoscope,
     title: "Pemeriksaan dokter",
-    text: "Riwayat dan catatan periksa tersimpan rapi di rekam medis elektronik.",
+    text: "Konsultasi tatap muka dengan dokter umum sesuai jadwal praktik.",
   },
-  { icon: Pill, title: "Farmasi", text: "Resep dikirim langsung dari dokter ke farmasi." },
+  {
+    icon: CalendarCheck2,
+    title: "Antrean online",
+    text: "Booking kuota per sesi dari rumah tanpa menunggu lama di loket.",
+  },
+  {
+    icon: FileHeart,
+    title: "Rekam medis elektronik",
+    text: "Catatan keluhan, diagnosis, dan surat keterangan tersimpan aman.",
+  },
+  {
+    icon: Pill,
+    title: "Farmasi terpadu",
+    text: "E-resep dikirim langsung dari ruang periksa ke petugas farmasi.",
+  },
   {
     icon: ReceiptText,
-    title: "Kasir",
-    text: "Tagihan dan kuitansi dibuat otomatis setelah periksa.",
+    title: "Kasir dan kuitansi",
+    text: "Tagihan periksa dan obat dibuat otomatis beserta kuitansi cetak.",
   },
   {
     icon: UsersRound,
     title: "Akun keluarga",
-    text: "Satu akun untuk berobat anak, pasangan, atau orang tua.",
+    text: "Satu akun dapat mengelola janji berobat hingga sepuluh anggota.",
   },
 ];
 
+const STEPS = [
+  { title: "Daftar", text: "Buat satu akun untuk Anda dan anggota keluarga." },
+  { title: "Buat janji", text: "Pilih dokter serta sesi praktik yang tersedia." },
+  { title: "Pantau antrean", text: "Cek nomor giliran langsung dari halaman pasien." },
+  { title: "Berobat", text: "Check-in di pendaftaran, periksa, ambil obat, dan bayar." },
+];
+
 export default async function HomePage() {
-  const [user, schedules] = await Promise.all([getCurrentUser(), getPublicDoctorSchedules()]);
+  const [user, schedules] = await Promise.all([
+    getCurrentUser(),
+    getPublicDoctorSchedules(),
+  ]);
+
   const dashboardHref = user ? homeFor(user.role, user.staffType) : null;
   const orderedSchedules = [...schedules].sort((a, b) => {
     const orderDiff =
@@ -54,6 +73,7 @@ export default async function HomePage() {
       DAY_DISPLAY_ORDER.indexOf(b.dayOfWeek as (typeof DAY_DISPLAY_ORDER)[number]);
     return orderDiff !== 0 ? orderDiff : a.startTime.localeCompare(b.startTime);
   });
+
   const contact = [
     { icon: Clock, label: "Jam buka", value: clinicConfig.hours },
     { icon: MapPin, label: "Alamat", value: clinicConfig.address },
@@ -73,98 +93,195 @@ export default async function HomePage() {
 
   return (
     <>
-      {/* HERO: Stage, teks 5 kolom + tiket antrean 7 kolom */}
-      <section className="mx-auto grid max-w-[1360px] items-center gap-12 px-4 py-12 sm:px-8 lg:min-h-[calc(100svh-72px)] lg:grid-cols-[minmax(0,576px)_minmax(0,540px)] lg:justify-center lg:gap-24 lg:py-16">
-        <div className="max-w-xl space-y-7">
-          <h1 className="text-ink-strong text-[2.75rem] leading-[1.05] font-bold tracking-tight sm:text-6xl lg:text-[4.25rem]">
-            Berobat tanpa lama di ruang tunggu
-          </h1>
-          <p className="text-ink-soft max-w-md text-lg leading-relaxed sm:text-xl">
-            Daftar online, buat janji, lalu datang saat nomor Anda hampir dipanggil.
-          </p>
-          <div className="flex flex-wrap gap-3">
-            {dashboardHref ? (
-              <Button asChild size="lg">
-                <Link href={dashboardHref}>Ke Dashboard</Link>
-              </Button>
-            ) : (
-              <>
-                <Button asChild size="lg">
-                  <Link href="/daftar">Daftar sekarang</Link>
+      {/* HERO: Full-bleed klinik + scrim pine-teal */}
+      <section className="bg-hero-deep relative flex flex-col justify-center overflow-x-clip lg:h-[calc(100svh-72px)] lg:max-h-[780px] lg:min-h-[580px]">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/images/landing/hero-clinic.jpg"
+          alt="Dokter dan keluarga pasien di lobi Klinik Sehat"
+          width={1920}
+          height={1080}
+          fetchPriority="high"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-[74%_20%]"
+        />
+        <div aria-hidden="true" className="hero-scrim pointer-events-none absolute inset-0" />
+
+        <div className="relative z-10 mx-auto flex w-full max-w-[1360px] flex-1 flex-col justify-center px-4 py-16 sm:px-8 sm:py-20">
+          <div className="max-w-xl space-y-5">
+            <h1 className="text-hero-ink text-[2.25rem] leading-[1.06] font-bold tracking-[-0.025em] sm:text-5xl lg:text-[3.5rem]">
+              Berobat tenang, tanpa lama menunggu
+            </h1>
+            <p className="text-hero-ink-soft max-w-[42ch] text-base leading-relaxed sm:text-lg">
+              Daftar online, pilih jadwal dokter, dan pantau antrean langsung dari rumah.
+            </p>
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              {dashboardHref ? (
+                <Button
+                  asChild
+                  size="lg"
+                  className="bg-surface text-primary-900 hover:bg-primary-50 h-12 px-6"
+                >
+                  <Link href={dashboardHref}>Ke Dashboard</Link>
                 </Button>
-                <Button asChild size="lg" variant="outline">
-                  <Link href="/masuk">Masuk</Link>
-                </Button>
-              </>
-            )}
+              ) : (
+                <>
+                  <Button
+                    asChild
+                    size="lg"
+                    className="bg-surface text-primary-900 hover:bg-primary-50 h-12 px-6"
+                  >
+                    <Link href="/daftar">Daftar sekarang</Link>
+                  </Button>
+                  <Link
+                    href="/masuk"
+                    className="border-hero-glass-edge bg-hero-glass text-hero-ink hover:bg-primary-800 inline-flex h-12 items-center justify-center rounded-lg border px-5 text-sm font-semibold whitespace-nowrap backdrop-blur-sm transition-colors"
+                  >
+                    Masuk
+                  </Link>
+                </>
+              )}
+            </div>
           </div>
         </div>
-        <QueueTicket />
       </section>
 
-      {/* CARA KERJA: satu ledger bernomor, bukan kartu ikon */}
-      <section aria-labelledby="cara-kerja" className="border-line bg-surface border-y">
-        <div className="mx-auto max-w-[1360px] px-4 py-20 sm:px-8 lg:py-32">
-          <h2
-            id="cara-kerja"
-            className="text-ink-strong max-w-2xl text-4xl font-bold tracking-tight lg:text-5xl"
-          >
-            Empat langkah, dari rumah sampai ruang periksa
-          </h2>
-          <ol className="mt-14 grid gap-x-10 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
-            {STEPS.map((s, i) => (
-              <li key={s.title} className="border-primary-700 border-t-2 pt-6">
-                <span
-                  className="tabular text-primary-700 block text-5xl font-bold"
-                  aria-hidden="true"
-                >
-                  {i + 1}
-                </span>
-                <h3 className="text-ink-strong mt-4 text-xl font-semibold">{s.title}</h3>
-                <p className="text-ink-soft mt-2 leading-relaxed">{s.text}</p>
-              </li>
-            ))}
-          </ol>
+      {/* TENTANG KLINIK: layout asimetris 5/7 dengan foto tim klinis dan backdrop sage lembut */}
+      <section
+        id="tentang"
+        aria-labelledby="tentang-judul"
+        className="bg-surface scroll-mt-24 py-20 lg:py-28"
+      >
+        <div className="mx-auto grid max-w-[1360px] items-center gap-12 px-4 sm:px-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
+          <div className="space-y-6">
+            <h2
+              id="tentang-judul"
+              className="text-ink-strong text-3xl leading-[1.1] font-bold tracking-tight sm:text-4xl lg:text-[2.75rem]"
+            >
+              Tim medis terpadu di {clinicConfig.name}
+            </h2>
+            <p className="text-ink-soft max-w-[52ch] text-base leading-relaxed sm:text-lg">
+              Setiap kunjungan terhubung dari loket pendaftaran, ruang periksa dokter, farmasi,
+              hingga kasir tanpa berkas kertas yang tercecer.
+            </p>
+            <dl className="border-line grid grid-cols-2 gap-6 border-t pt-6">
+              <div>
+                <dt className="text-ink-strong text-sm font-semibold">Rekam medis digital</dt>
+                <dd className="text-ink-muted mt-1 text-sm leading-relaxed">
+                  Riwayat kunjungan tersimpan rapi per pasien.
+                </dd>
+              </div>
+              <div>
+                <dt className="text-ink-strong text-sm font-semibold">Satu akun keluarga</dt>
+                <dd className="text-ink-muted mt-1 text-sm leading-relaxed">
+                  Kelola janji berobat orang tua maupun anak.
+                </dd>
+              </div>
+            </dl>
+          </div>
+
+          <div className="relative lg:pl-6">
+            <div
+              aria-hidden="true"
+              className="bg-about-wash absolute -right-4 -bottom-5 left-10 top-6 hidden rounded-[2.25rem] sm:block"
+            />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/images/landing/about-team.jpg"
+              alt="Dokter dan perawat berdiskusi mengenai catatan medis pasien di ruang klinik"
+              width={1200}
+              height={900}
+              loading="lazy"
+              className="outline-ink-strong/10 relative z-10 aspect-[4/3] w-full rounded-2xl object-cover outline -outline-offset-1"
+            />
+          </div>
         </div>
       </section>
 
-      {/* LAYANAN */}
+      {/* LAYANAN: grid 2x3 horizontal-icon terinspirasi referensi tanpa koin warna */}
       <section
         id="layanan"
         aria-labelledby="layanan-judul"
-        className="mx-auto max-w-[1360px] scroll-mt-24 px-4 py-20 sm:px-8 lg:py-32"
+        className="border-line border-t scroll-mt-24 py-20 lg:py-28"
       >
-        <div className="grid gap-12 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)] lg:gap-20">
-          <h2
-            id="layanan-judul"
-            className="text-ink-strong text-4xl font-bold tracking-tight lg:text-5xl"
-          >
-            Satu alur, tanpa berkas yang tercecer
-          </h2>
-          <ul className="border-line bg-line grid gap-px overflow-hidden rounded-2xl border sm:grid-cols-2">
+        <div className="mx-auto max-w-[1360px] px-4 sm:px-8">
+          <div className="max-w-2xl space-y-3">
+            <h2
+              id="layanan-judul"
+              className="text-ink-strong text-3xl leading-[1.1] font-bold tracking-tight sm:text-4xl lg:text-[2.75rem]"
+            >
+              Layanan utama untuk kesehatan Anda
+            </h2>
+            <p className="text-ink-soft text-base leading-relaxed sm:text-lg">
+              Seluruh proses pelayanan rawat jalan tersambung dalam satu sistem klinik.
+            </p>
+          </div>
+
+          <ul className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {SERVICES.map((s) => (
-              <li key={s.title} className="bg-surface p-7 sm:p-8">
-                <h3 className="text-ink-strong flex items-center gap-3 text-lg font-semibold">
-                  <s.icon aria-hidden="true" className="text-primary-700 size-5" />
-                  {s.title}
-                </h3>
-                <p className="text-ink-soft mt-2.5 leading-relaxed">{s.text}</p>
+              <li
+                key={s.title}
+                className="border-line bg-surface hover:border-primary-300 flex items-start gap-4 rounded-2xl border p-6 transition-colors sm:p-7"
+              >
+                <s.icon aria-hidden="true" className="text-primary-700 mt-0.5 size-6 shrink-0" />
+                <div className="min-w-0 space-y-1.5">
+                  <h3 className="text-ink-strong text-lg font-semibold">{s.title}</h3>
+                  <p className="text-ink-soft text-sm leading-relaxed">{s.text}</p>
+                </div>
               </li>
             ))}
           </ul>
         </div>
       </section>
 
-      {/* JADWAL DOKTER: terhubung data di Tahap 3 */}
-      <section id="jadwal" aria-labelledby="jadwal-judul" className="bg-primary-50 scroll-mt-24">
-        <div className="mx-auto max-w-[1360px] px-4 py-20 sm:px-8 lg:py-28">
-          <div className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
-            <h2
-              id="jadwal-judul"
-              className="text-primary-900 text-4xl font-bold tracking-tight lg:text-5xl"
-            >
-              Jadwal dokter
-            </h2>
+      {/* CARA KERJA: ledger bernomor 4 langkah */}
+      <section
+        id="cara-kerja"
+        aria-labelledby="cara-kerja-judul"
+        className="bg-primary-50 scroll-mt-24 py-20 lg:py-28"
+      >
+        <div className="mx-auto max-w-[1360px] px-4 sm:px-8">
+          <h2
+            id="cara-kerja-judul"
+            className="text-primary-900 max-w-2xl text-3xl leading-[1.1] font-bold tracking-tight sm:text-4xl lg:text-[2.75rem]"
+          >
+            Empat langkah dari rumah sampai ruang periksa
+          </h2>
+          <ol className="mt-12 grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
+            {STEPS.map((s, i) => (
+              <li key={s.title} className="border-primary-700 border-t-2 pt-6">
+                <span
+                  className="tabular text-primary-700 block text-4xl font-bold sm:text-5xl"
+                  aria-hidden="true"
+                >
+                  {i + 1}
+                </span>
+                <h3 className="text-ink-strong mt-4 text-xl font-semibold">{s.title}</h3>
+                <p className="text-ink-soft mt-2 text-base leading-relaxed">{s.text}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      {/* JADWAL DOKTER: data aktif langsung dari database */}
+      <section
+        id="jadwal"
+        aria-labelledby="jadwal-judul"
+        className="bg-surface scroll-mt-24 py-20 lg:py-28"
+      >
+        <div className="mx-auto max-w-[1360px] px-4 sm:px-8">
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+            <div className="space-y-2">
+              <h2
+                id="jadwal-judul"
+                className="text-ink-strong text-3xl leading-[1.1] font-bold tracking-tight sm:text-4xl lg:text-[2.75rem]"
+              >
+                Jadwal dokter
+              </h2>
+              <p className="text-ink-soft text-base">
+                Pilih hari dan sesi praktik sesuai ketersediaan dokter.
+              </p>
+            </div>
             <Button asChild variant="outline">
               <Link href={dashboardHref ?? "/daftar"}>
                 <ClipboardPlus aria-hidden="true" />
@@ -172,23 +289,24 @@ export default async function HomePage() {
               </Link>
             </Button>
           </div>
-          <div className="border-primary-200 bg-surface mt-10 rounded-2xl border">
+
+          <div className="border-line mt-10 border-y">
             <table className="w-full text-left">
               <caption className="sr-only">Jadwal praktik dokter</caption>
               <thead>
                 <tr className="border-line border-b">
-                  <th scope="col" className="text-ink-soft px-6 py-4 text-sm font-semibold">
+                  <th scope="col" className="text-ink-soft py-4 pr-4 text-sm font-semibold">
                     Dokter
                   </th>
                   <th
                     scope="col"
-                    className="text-ink-soft hidden px-6 py-4 text-sm font-semibold sm:table-cell"
+                    className="text-ink-soft hidden px-4 py-4 text-sm font-semibold sm:table-cell"
                   >
                     Hari
                   </th>
                   <th
                     scope="col"
-                    className="text-ink-soft hidden px-6 py-4 text-sm font-semibold sm:table-cell"
+                    className="text-ink-soft hidden px-4 py-4 text-sm font-semibold sm:table-cell"
                   >
                     Jam praktik
                   </th>
@@ -197,10 +315,10 @@ export default async function HomePage() {
               <tbody className="divide-line divide-y">
                 {orderedSchedules.length === 0 ? (
                   <tr>
-                    <td colSpan={3} className="px-6 py-14 text-center">
+                    <td colSpan={3} className="px-4 py-14 text-center">
                       <CalendarDays aria-hidden="true" className="text-primary-700 mx-auto size-8" />
                       <p className="text-ink-strong mt-3 font-semibold">Jadwal sedang disiapkan</p>
-                      <p className="text-ink-muted mt-1">
+                      <p className="text-ink-muted mt-1 text-sm">
                         Jadwal praktik tampil di sini begitu klinik mengisinya.
                       </p>
                     </td>
@@ -208,17 +326,17 @@ export default async function HomePage() {
                 ) : (
                   orderedSchedules.map((s) => (
                     <tr key={s.id}>
-                      <td className="text-ink-strong px-6 py-4 font-medium">
+                      <td className="text-ink-strong py-4 pr-4 font-semibold">
                         <div>{s.doctorName}</div>
-                        <div className="text-ink-muted mt-0.5 text-sm sm:hidden">
-                          {DAY_LABEL[s.dayOfWeek]}, {s.startTime}–{s.endTime} WIB
+                        <div className="tabular text-ink-muted mt-0.5 text-sm font-normal sm:hidden">
+                          {DAY_LABEL[s.dayOfWeek]}, {s.startTime} s.d. {s.endTime} WIB
                         </div>
                       </td>
-                      <td className="text-ink hidden px-6 py-4 sm:table-cell">
+                      <td className="text-ink hidden px-4 py-4 sm:table-cell">
                         {DAY_LABEL[s.dayOfWeek]}
                       </td>
-                      <td className="text-ink hidden px-6 py-4 sm:table-cell">
-                        {s.startTime}–{s.endTime} WIB
+                      <td className="tabular text-ink hidden px-4 py-4 sm:table-cell">
+                        {s.startTime} s.d. {s.endTime} WIB
                       </td>
                     </tr>
                   ))
@@ -229,20 +347,23 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* KONTAK: penutup praktis, jam & alamat sebagai blok sendiri + aksi lagi */}
+      {/* KONTAK: penutup praktis jam operasional & lokasi klinik */}
       <section
         id="kontak"
         aria-labelledby="kontak-judul"
-        className="mx-auto max-w-[1360px] scroll-mt-24 px-4 py-20 sm:px-8 lg:py-32"
+        className="border-line border-t scroll-mt-24 py-20 lg:py-28"
       >
-        <div className="grid gap-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-20">
+        <div className="mx-auto grid max-w-[1360px] gap-12 px-4 sm:px-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
           <div className="space-y-6">
             <h2
               id="kontak-judul"
-              className="text-ink-strong text-4xl font-bold tracking-tight lg:text-5xl"
+              className="text-ink-strong text-3xl leading-[1.1] font-bold tracking-tight sm:text-4xl lg:text-[2.75rem]"
             >
               Datang ke {clinicConfig.name}
             </h2>
+            <p className="text-ink-soft max-w-[44ch] text-base leading-relaxed">
+              Siapkan akun Anda terlebih dahulu agar check-in di pendaftaran berlangsung singkat.
+            </p>
             {dashboardHref ? null : (
               <Button asChild size="lg">
                 <Link href="/daftar">Daftar sekarang</Link>
@@ -256,7 +377,7 @@ export default async function HomePage() {
                   <c.icon aria-hidden="true" className="text-primary-700 size-4" />
                   {c.label}
                 </dt>
-                <dd className="text-ink-strong mt-2 text-xl font-semibold">
+                <dd className="text-ink-strong mt-2 text-lg font-semibold sm:text-xl">
                   {c.href ? (
                     <a
                       href={c.href}
