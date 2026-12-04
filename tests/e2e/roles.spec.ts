@@ -8,11 +8,11 @@ test.afterAll(async () => {
 
 const ROLE_HOMES = [
   { email: "admin@klinik.test", url: /\/admin$/, heading: "Dashboard admin" },
-  { email: "dokter1@klinik.test", url: /\/dokter$/, heading: /Selamat bertugas/i },
+  { email: "dokter1@klinik.test", url: /\/dokter$/, heading: "Dashboard Dokter" },
   { email: "pendaftaran@klinik.test", url: /\/staf\/pendaftaran$/, heading: "Pendaftaran" },
   { email: "farmasi@klinik.test", url: /\/staf\/farmasi$/, heading: "Farmasi" },
   { email: "kasir@klinik.test", url: /\/staf\/kasir$/, heading: "Kasir" },
-  { email: "pasien@klinik.test", url: /\/pasien$/, heading: /Halo, Budi/ },
+  { email: "pasien@klinik.test", url: /\/pasien$/, heading: "Beranda Pasien" },
 ];
 
 for (const r of ROLE_HOMES) {

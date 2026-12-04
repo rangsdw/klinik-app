@@ -41,7 +41,7 @@ test("daftar -> portal -> tambah 2 anggota -> ganti pasien aktif -> keluar -> ma
   await page.getByRole("button", { name: "Daftar sekarang" }).click();
 
   await expect(page).toHaveURL(/\/pasien$/);
-  await expect(page.getByRole("heading", { name: "Halo, Rani" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Beranda Pasien" })).toBeVisible();
   await expect(page.getByText(/RM-\d{4}-\d{6}/).first()).toBeVisible();
 
   await page.goto("/pasien/keluarga");

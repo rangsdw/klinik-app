@@ -77,7 +77,7 @@ export default async function PatientHomePage({
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <h1 className="text-ink-strong text-2xl font-bold tracking-tight sm:text-[1.75rem]">
-          Halo, {firstName(user.name)}
+          Beranda Pasien
         </h1>
         {active ? (
           <PatientSwitcher

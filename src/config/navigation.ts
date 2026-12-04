@@ -43,7 +43,6 @@ export const appNavigation: NavItem[] = [
   { title: "Stok Obat", href: "/dokter/obat", icon: Pill, roles: ["DOCTOR"] },
 
   // --- Staf
-  { title: "Dashboard", href: "/staf", icon: LayoutDashboard, roles: ["STAFF"] },
   {
     title: "Pendaftaran",
     href: "/staf/pendaftaran",

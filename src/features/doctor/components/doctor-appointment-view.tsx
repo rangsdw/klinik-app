@@ -158,10 +158,10 @@ export function DoctorAppointmentView({
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-ink-strong">
-            Selamat Bertugas, {doctorName}
+            Dashboard Dokter
           </h1>
           <p className="text-sm text-ink-soft">
-            Kelola antrean harian, rekam medis SOAP, dan penerbitan e-resep farmasi pasien.
+            Antrean harian, rekam medis SOAP, dan e-resep untuk {doctorName}.
           </p>
         </div>
 
