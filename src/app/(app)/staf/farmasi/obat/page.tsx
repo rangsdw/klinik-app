@@ -30,14 +30,19 @@ import {
   receiveStock,
   saveMedicine,
   setMedicineActive,
+  verifyLegacyBatch,
+  writeOffExpiredBatch,
 } from "@/features/pharmacy/inventory-actions";
 
 export const metadata: Metadata = { title: "Master Obat & Stok" };
 
 const ERRORS: Record<string, string> = {
   invalid: "Input tidak valid. Periksa data dan ulangi.",
-  duplicate: "Kode obat sudah dipakai.",
-  notfound: "Obat tidak ditemukan.",
+  duplicate: "Kode obat atau nomor batch bentrok dengan tanggal kedaluwarsa berbeda.",
+  notfound: "Obat atau batch tidak ditemukan.",
+  expired: "Tanggal kedaluwarsa harus lebih dari hari ini.",
+  legacy: "Batch legacy belum diverifikasi.",
+  stock: "Stok batch sudah berubah. Muat ulang halaman.",
   failed: "Gagal menyimpan data.",
 };
 
@@ -50,19 +55,41 @@ export default async function InventoryPage({
   const p = await searchParams;
   const q = (p.q ?? "").trim().slice(0, 100);
 
-  const medicines = await db.medicine.findMany({
-    where: q ? { OR: [{ name: { contains: q } }, { code: { contains: q } }] } : {},
-    orderBy: { name: "asc" },
-    take: 200,
-    include: { batches: { where: { quantity: { gt: 0 } }, orderBy: { expiryDate: "asc" } } },
-  });
+  const [medicines, allActiveMedicines, edit] = await Promise.all([
+    db.medicine.findMany({
+      where: q ? { OR: [{ name: { contains: q } }, { code: { contains: q } }] } : {},
+      orderBy: { name: "asc" },
+      take: 200,
+      include: { batches: { where: { quantity: { gt: 0 } }, orderBy: { expiryDate: "asc" } } },
+    }),
+    db.medicine.findMany({
+      where: { isActive: true },
+      orderBy: { name: "asc" },
+      select: {
+        id: true,
+        code: true,
+        name: true,
+        stock: true,
+        minimumStock: true,
+        batches: {
+          where: { quantity: { gt: 0 } },
+          select: { batchNumber: true, expiryDate: true, quantity: true },
+        },
+      },
+    }),
+    p.edit ? db.medicine.findUnique({ where: { id: p.edit } }) : Promise.resolve(null),
+  ]);
 
-  const edit = p.edit ? await db.medicine.findUnique({ where: { id: p.edit } }) : null;
   const now = parseDateOnlyUtc(jakartaTodayStr());
   const soon = new Date(now.getTime() + 30 * 86400000);
 
-  const lowStockCount = medicines.filter((m) => m.isActive && m.stock <= m.minimumStock).length;
-  const expiringCount = medicines
+  const lowStockCount = allActiveMedicines.filter((m) => {
+    const usableBatchStock = m.batches
+      .filter((b) => b.batchNumber !== "LEGACY-PERLU-VERIFIKASI" && b.expiryDate > now)
+      .reduce((sum, b) => sum + b.quantity, 0);
+    return Math.min(m.stock, usableBatchStock) <= m.minimumStock;
+  }).length;
+  const expiringCount = allActiveMedicines
     .flatMap((m) => m.batches)
     .filter((b) => b.expiryDate <= soon && b.batchNumber !== "LEGACY-PERLU-VERIFIKASI").length;
 
@@ -140,7 +167,7 @@ export default async function InventoryPage({
             {edit ? <StatusBadge variant="info">Mode edit</StatusBadge> : null}
           </CardHeader>
           <CardContent className="p-5">
-            <form action={saveMedicine} className="grid gap-4 sm:grid-cols-2">
+            <form key={edit?.id ?? "new"} action={saveMedicine} className="grid gap-4 sm:grid-cols-2">
               <input type="hidden" name="id" value={edit?.id ?? ""} />
 
               <div className="space-y-1.5">
@@ -258,13 +285,11 @@ export default async function InventoryPage({
                   <option value="" disabled>
                     Pilih obat aktif
                   </option>
-                  {medicines
-                    .filter((m) => m.isActive)
-                    .map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.code}: {m.name}
-                      </option>
-                    ))}
+                  {allActiveMedicines.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.code}: {m.name}
+                    </option>
+                  ))}
                 </NativeSelect>
               </div>
 
@@ -360,7 +385,11 @@ export default async function InventoryPage({
         ) : (
           <div className="space-y-4">
             {medicines.map((m) => {
-              const isLow = m.stock <= m.minimumStock;
+              const usableBatchStock = m.batches
+                .filter((b) => b.batchNumber !== "LEGACY-PERLU-VERIFIKASI" && b.expiryDate > now)
+                .reduce((sum, b) => sum + b.quantity, 0);
+              const usableStock = Math.min(m.stock, usableBatchStock);
+              const isLow = usableStock <= m.minimumStock;
 
               return (
                 <article
@@ -383,15 +412,23 @@ export default async function InventoryPage({
                       </div>
 
                       <p className="text-ink-soft text-sm">
-                        {m.drugClass === "OTC" ? "Obat Bebas" : m.drugClass === "LIMITED_OTC" ? "Obat Bebas Terbatas" : m.drugClass === "PRESCRIPTION" ? "Obat Keras" : "Golongan belum diisi"} · {m.category || "Tanpa kategori"}, {m.dosageForm}, {m.unit}, Rp
+                        {m.drugClass === "OTC"
+                          ? "Obat Bebas"
+                          : m.drugClass === "LIMITED_OTC"
+                            ? "Obat Bebas Terbatas"
+                            : m.drugClass === "PRESCRIPTION"
+                              ? "Obat Keras"
+                              : "Golongan belum diisi"}
+                        , {m.category || "Tanpa kategori"}, {m.dosageForm}, {m.unit}, Rp
                         {Number(m.price).toLocaleString("id-ID")}
                       </p>
 
                       <p className="tabular text-ink-muted text-sm">
-                        Stok saat ini:{" "}
+                        Stok siap pakai:{" "}
                         <span className={isLow ? "text-danger-ink font-bold" : "text-ink-strong font-bold"}>
-                          {m.stock}
+                          {usableStock}
                         </span>
+                        {usableStock !== m.stock ? ` (total fisik ${m.stock})` : null}
                         {", "}Minimum: {m.minimumStock}
                       </p>
                     </div>
@@ -432,20 +469,21 @@ export default async function InventoryPage({
                           <th className="px-5 py-2.5 whitespace-nowrap">Batch</th>
                           <th className="px-4 py-2.5 whitespace-nowrap">Kedaluwarsa</th>
                           <th className="px-4 py-2.5 whitespace-nowrap">Jumlah</th>
-                          <th className="px-5 py-2.5 whitespace-nowrap">Status</th>
+                          <th className="px-4 py-2.5 whitespace-nowrap">Status</th>
+                          <th className="px-5 py-2.5 whitespace-nowrap">Aksi</th>
                         </tr>
                       </thead>
                       <tbody className="divide-line divide-y">
                         {m.batches.length === 0 ? (
                           <tr>
-                            <td colSpan={4} className="text-ink-muted px-5 py-3 text-xs">
+                            <td colSpan={5} className="text-ink-muted px-5 py-3 text-xs">
                               Belum ada stok batch aktif.
                             </td>
                           </tr>
                         ) : (
                           m.batches.map((b) => {
                             const legacy = b.batchNumber === "LEGACY-PERLU-VERIFIKASI";
-                            const isExpired = !legacy && b.expiryDate < now;
+                            const isExpired = !legacy && b.expiryDate <= now;
                             const isSoon = !legacy && !isExpired && b.expiryDate <= soon;
 
                             return (
@@ -461,7 +499,7 @@ export default async function InventoryPage({
                                 <td className="tabular text-ink-strong px-4 py-2.5 font-medium">
                                   {b.quantity}
                                 </td>
-                                <td className="px-5 py-2.5 whitespace-nowrap">
+                                <td className="px-4 py-2.5 whitespace-nowrap">
                                   {legacy ? (
                                     <StatusBadge variant="warning" icon={AlertTriangle}>
                                       Perlu verifikasi
@@ -478,6 +516,39 @@ export default async function InventoryPage({
                                     <StatusBadge variant="success" icon={CheckCircle2}>
                                       Aman
                                     </StatusBadge>
+                                  )}
+                                </td>
+                                <td className="px-5 py-2.5 whitespace-nowrap">
+                                  {legacy ? (
+                                    <form action={verifyLegacyBatch} className="flex flex-wrap items-center gap-2">
+                                      <input type="hidden" name="batchId" value={b.id} />
+                                      <Input
+                                        name="batchNumber"
+                                        required
+                                        placeholder="No. batch"
+                                        aria-label={`Nomor batch verifikasi untuk ${m.name}`}
+                                        className="h-8 w-28 text-xs"
+                                      />
+                                      <Input
+                                        name="expiryDate"
+                                        type="date"
+                                        required
+                                        aria-label={`Tanggal kedaluwarsa verifikasi untuk ${m.name}`}
+                                        className="h-8 w-36 text-xs"
+                                      />
+                                      <Button type="submit" size="sm" variant="secondary">
+                                        Verifikasi
+                                      </Button>
+                                    </form>
+                                  ) : isExpired ? (
+                                    <form action={writeOffExpiredBatch}>
+                                      <input type="hidden" name="batchId" value={b.id} />
+                                      <Button type="submit" size="sm" variant="destructive-outline">
+                                        Musnahkan
+                                      </Button>
+                                    </form>
+                                  ) : (
+                                    <span className="text-ink-muted text-xs">Tidak ada</span>
                                   )}
                                 </td>
                               </tr>

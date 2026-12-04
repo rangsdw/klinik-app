@@ -50,6 +50,7 @@ export async function getDoctorAppointments(doctorId: string, dateStr?: string) 
       },
       medicalRecord: {
         include: {
+          payment: { select: { id: true } },
           prescriptions: {
             include: {
               medicine: true,
@@ -175,28 +176,45 @@ export async function getPatientsWithHistory(searchQuery?: string) {
   }));
 }
 
-export async function getMedicinesList(): Promise<SerializedMedicine[]> {
+export async function getMedicinesList(excludeMedicalRecordId?: string): Promise<SerializedMedicine[]> {
   const todayUtc = parseDateOnlyUtc(jakartaTodayStr());
-  const medicines = await db.medicine.findMany({
-    where: { isActive: true },
-    include: {
-      batches: {
-        where: {
-          quantity: { gt: 0 },
-          expiryDate: { gte: todayUtc },
-          batchNumber: { not: "LEGACY-PERLU-VERIFIKASI" },
+  const [medicines, reservedItems] = await Promise.all([
+    db.medicine.findMany({
+      where: { isActive: true },
+      include: {
+        batches: {
+          where: {
+            quantity: { gt: 0 },
+            expiryDate: { gt: todayUtc },
+            batchNumber: { not: "LEGACY-PERLU-VERIFIKASI" },
+          },
+          select: { quantity: true },
         },
-        select: { quantity: true },
       },
-    },
-    orderBy: { name: "asc" },
-  });
+      orderBy: { name: "asc" },
+    }),
+    db.prescriptionItem.groupBy({
+      by: ["medicineId"],
+      where: {
+        medicalRecord: {
+          pharmacyStatus: { in: ["WAITING", "PROCESSING", "READY"] },
+          appointment: { status: "COMPLETED" },
+          ...(excludeMedicalRecordId ? { id: { not: excludeMedicalRecordId } } : {}),
+        },
+      },
+      _sum: { quantity: true },
+    }),
+  ]);
+
+  const reservedMap = new Map(reservedItems.map((r) => [r.medicineId, r._sum.quantity ?? 0]));
 
   return medicines.map(({ batches, ...m }) => {
     const batchStock = batches.reduce((sum, b) => sum + b.quantity, 0);
+    const usable = Math.min(m.stock, batchStock);
+    const availableAfterReserved = Math.max(0, usable - (reservedMap.get(m.id) ?? 0));
     return {
       ...m,
-      stock: Math.min(m.stock, batchStock),
+      stock: availableAfterReserved,
       price: Number(m.price),
       minimumStock: m.minimumStock ?? 10,
     };
@@ -236,6 +254,7 @@ export async function getAppointmentForExamination(appointmentId: string, doctor
       },
       medicalRecord: {
         include: {
+          payment: { select: { id: true } },
           prescriptions: {
             include: {
               medicine: true,

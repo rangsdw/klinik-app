@@ -71,6 +71,7 @@ type AppointmentItem = {
 };
 
 type Props = {
+  doctorId: string;
   doctorName: string;
   currentDate: string; // YYYY-MM-DD
   stats: {
@@ -83,6 +84,7 @@ type Props = {
 };
 
 export function DoctorAppointmentView({
+  doctorId,
   doctorName,
   currentDate,
   stats,
@@ -423,15 +425,17 @@ export function DoctorAppointmentView({
                           </Button>
                         )}
 
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setEditingAppointment(item)}
-                          className="h-8 gap-1.5 text-xs"
-                        >
-                          <CalendarClock className="size-3.5 text-ink-muted" />
-                          Ubah Jadwal
-                        </Button>
+                        {(item.status === "CONFIRMED" || item.status === "IN_PROGRESS") && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setEditingAppointment(item)}
+                            className="h-8 gap-1.5 text-xs"
+                          >
+                            <CalendarClock className="size-3.5 text-ink-muted" />
+                            Ubah Jadwal
+                          </Button>
+                        )}
 
                         {(item.status === "CONFIRMED" ||
                           item.status === "IN_PROGRESS" ||
@@ -446,11 +450,13 @@ export function DoctorAppointmentView({
                               <Link
                                 href={`/dokter/periksa/${item.id}?tab=prescription`}
                                 onClick={() => {
+                                  if (item.status === "COMPLETED") return;
                                   try {
                                     localStorage.setItem(
                                       "active_exam",
                                       JSON.stringify({
                                         id: item.id,
+                                        doctorId,
                                         patientName: item.patient.name,
                                         queueNumber: item.queueNumber,
                                       }),
@@ -472,11 +478,13 @@ export function DoctorAppointmentView({
                               <Link
                                 href={`/dokter/periksa/${item.id}`}
                                 onClick={() => {
+                                  if (item.status === "COMPLETED") return;
                                   try {
                                     localStorage.setItem(
                                       "active_exam",
                                       JSON.stringify({
                                         id: item.id,
+                                        doctorId,
                                         patientName: item.patient.name,
                                         queueNumber: item.queueNumber,
                                       }),

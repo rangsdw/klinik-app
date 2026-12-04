@@ -372,8 +372,9 @@ export function StaffCheckInView({ stats, recentCheckIns }: Props) {
                             <div>
                               <p className="text-ink-strong font-medium">{appt.doctorName}</p>
                               <p className="text-success-ink text-xs font-medium">
-                                Check-in pukul{" "}
-                                {appt.checkedInAt ? `${formatTimeWib(appt.checkedInAt)} WIB` : "-"}
+                                {appt.checkedInAt
+                                  ? `Check-in pukul ${formatTimeWib(appt.checkedInAt)} WIB`
+                                  : "Sudah masuk pemeriksaan / selesai"}
                               </p>
                             </div>
                             <div className="flex items-center gap-2">

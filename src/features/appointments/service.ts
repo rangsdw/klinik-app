@@ -199,6 +199,7 @@ export async function bookAppointmentForPatient(
   accountUserId: string,
   input: BookAppointmentInput,
   todayStr: string = jakartaTodayStr(),
+  currentTimeStr?: string,
 ) {
   const ownedPatient = await getOwnedPatient(accountUserId, input.patientId);
   if (!ownedPatient) {
@@ -208,6 +209,8 @@ export async function bookAppointmentForPatient(
   validateBookingDate(input.appointmentDate, todayStr);
   const targetDate = parseDateOnlyUtc(input.appointmentDate);
   const expectedDay = dayOfWeekFromDateStr(input.appointmentDate);
+  const effectiveTimeStr =
+    input.appointmentDate === todayStr ? (currentTimeStr ?? jakartaCurrentTimeStr()) : null;
 
   return db.$transaction(async (tx) => {
     // Kunci baris sesi jadwal agar pengecekan kuota dan penulisan janji berjalan serial per sesi.
@@ -231,6 +234,10 @@ export async function bookAppointmentForPatient(
       throw new InvalidBookingDateError(
         "Sesi jadwal tidak aktif atau tidak sesuai dengan dokter dan hari yang dipilih.",
       );
+    }
+
+    if (effectiveTimeStr && timeToMinutes(effectiveTimeStr) > timeToMinutes(schedule.endTime)) {
+      throw new InvalidBookingDateError("Sesi praktik dokter ini sudah berakhir untuk hari ini.");
     }
 
     const duplicate = await tx.appointment.findFirst({
@@ -292,28 +299,30 @@ export async function bookAppointmentForPatient(
 
 /** Batalkan janji pasien (hanya boleh bila masih PENDING dan milik akun yang login). */
 export async function cancelPatientAppointment(accountUserId: string, appointmentId: string) {
-  const appointment = await db.appointment.findUnique({
-    where: { id: appointmentId },
-    include: {
-      patient: { select: { id: true, accountUserId: true, deletedAt: true } },
-    },
-  });
-
-  if (
-    !appointment ||
-    appointment.patient.deletedAt !== null ||
-    appointment.patient.accountUserId !== accountUserId
-  ) {
-    throw new PatientNotOwnedError("Janji temu tidak ditemukan.");
-  }
-
-  if (appointment.status !== "PENDING") {
-    throw new InvalidAppointmentStateError(
-      "Hanya janji yang masih menunggu persetujuan yang dapat dibatalkan.",
-    );
-  }
-
   return db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM appointments WHERE id = ${appointmentId} FOR UPDATE`;
+
+    const appointment = await tx.appointment.findUnique({
+      where: { id: appointmentId },
+      include: {
+        patient: { select: { id: true, accountUserId: true, deletedAt: true } },
+      },
+    });
+
+    if (
+      !appointment ||
+      appointment.patient.deletedAt !== null ||
+      appointment.patient.accountUserId !== accountUserId
+    ) {
+      throw new PatientNotOwnedError("Janji temu tidak ditemukan.");
+    }
+
+    if (appointment.status !== "PENDING") {
+      throw new InvalidAppointmentStateError(
+        "Hanya janji yang masih menunggu persetujuan yang dapat dibatalkan.",
+      );
+    }
+
     const updated = await tx.appointment.update({
       where: { id: appointment.id },
       data: { status: "CANCELLED" },
@@ -457,7 +466,11 @@ export async function notifyAppointmentStatus(
 }
 
 /** Setujui janji PENDING dan terbitkan nomor antrean atomik per dokter per hari. */
-export async function approveAppointmentByStaff(staffUserId: string, appointmentId: string) {
+export async function approveAppointmentByStaff(
+  staffUserId: string,
+  appointmentId: string,
+  todayStr: string = jakartaTodayStr(),
+) {
   const result = await db.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM appointments WHERE id = ${appointmentId} FOR UPDATE`;
 
@@ -465,7 +478,7 @@ export async function approveAppointmentByStaff(staffUserId: string, appointment
       where: { id: appointmentId },
       include: {
         patient: { select: { name: true, account: { select: { email: true } } } },
-        doctor: { select: { name: true } },
+        doctor: { select: { name: true, isActive: true } },
       },
     });
 
@@ -477,8 +490,18 @@ export async function approveAppointmentByStaff(staffUserId: string, appointment
         "Janji temu sudah diproses dan tidak dapat disetujui ulang.",
       );
     }
+    if (!appointment.doctor.isActive) {
+      throw new InvalidAppointmentStateError(
+        "Dokter sedang tidak aktif sehingga janji temu tidak dapat disetujui.",
+      );
+    }
 
     const dateStr = toDateInput(appointment.appointmentDate);
+    if (dateStr < todayStr) {
+      throw new InvalidAppointmentStateError(
+        "Tanggal janji temu sudah lewat dan tidak dapat disetujui.",
+      );
+    }
     const queueNumber = await nextQueueNumber(tx, appointment.doctorId, dateStr);
 
     const updated = await tx.appointment.update({
@@ -610,6 +633,7 @@ export async function rescheduleAppointmentByStaff(
   staffUserId: string,
   input: RescheduleAppointmentInput,
   todayStr: string = jakartaTodayStr(),
+  currentTimeStr?: string,
 ) {
   const reason = input.reason.trim();
   if (reason.length < 5) {
@@ -619,6 +643,8 @@ export async function rescheduleAppointmentByStaff(
   validateBookingDate(input.appointmentDate, todayStr);
   const targetDate = parseDateOnlyUtc(input.appointmentDate);
   const expectedDay = dayOfWeekFromDateStr(input.appointmentDate);
+  const effectiveTimeStr =
+    input.appointmentDate === todayStr ? (currentTimeStr ?? jakartaCurrentTimeStr()) : null;
 
   const result = await db.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM appointments WHERE id = ${input.appointmentId} FOR UPDATE`;
@@ -660,6 +686,13 @@ export async function rescheduleAppointmentByStaff(
       throw new InvalidBookingDateError(
         "Sesi jadwal tujuan tidak aktif atau tidak sesuai dengan hari yang dipilih.",
       );
+    }
+
+    if (
+      effectiveTimeStr &&
+      timeToMinutes(effectiveTimeStr) > timeToMinutes(targetSchedule.endTime)
+    ) {
+      throw new InvalidBookingDateError("Sesi praktik tujuan sudah berakhir untuk hari ini.");
     }
 
     const oldDateStr = toDateInput(appointment.appointmentDate);
@@ -727,6 +760,9 @@ export async function rescheduleAppointmentByStaff(
         startTime: targetSchedule.startTime,
         endTime: targetSchedule.endTime,
         queueNumber: newQueueNumber,
+        checkedInAt: null,
+        checkedInByUserId: null,
+        calledAt: null,
         rescheduledAt: new Date(),
         rescheduleNote: reason,
       },
@@ -838,7 +874,9 @@ export async function lookupPatientCheckInToday(
     patient,
     method,
     eligibleConfirmed: mapped.filter((a) => a.status === "CONFIRMED" && a.checkedInAt === null),
-    alreadyCheckedIn: mapped.filter((a) => a.checkedInAt !== null),
+    alreadyCheckedIn: mapped.filter(
+      (a) => a.checkedInAt !== null || a.status === "IN_PROGRESS" || a.status === "COMPLETED",
+    ),
     pendingAppointments: mapped.filter((a) => a.status === "PENDING"),
   };
 }

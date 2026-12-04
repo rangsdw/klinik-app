@@ -248,6 +248,7 @@ describe("antrean walk-in (database)", () => {
           chiefComplaint: "Online 1",
         },
         today,
+        "07:30",
       ),
       bookAppointmentForPatient(
         accOnline2.user.id,
@@ -259,12 +260,13 @@ describe("antrean walk-in (database)", () => {
           chiefComplaint: "Online 2",
         },
         today,
+        "07:30",
       ),
     ]);
 
     const [res1, res2, resWi] = await Promise.all([
-      approveAppointmentByStaff(staff.id, online1.id),
-      approveAppointmentByStaff(staff.id, online2.id),
+      approveAppointmentByStaff(staff.id, online1.id, today),
+      approveAppointmentByStaff(staff.id, online2.id, today),
       registerWalkInAppointment(
         staff.id,
         {

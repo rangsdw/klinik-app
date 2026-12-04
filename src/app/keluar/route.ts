@@ -6,7 +6,14 @@ import { signOut } from "@/lib/auth";
  */
 export async function GET(request: Request) {
   const reason = new URL(request.url).searchParams.get("alasan");
-  const status = reason === "nonaktif" ? "nonaktif" : reason === "sesi" ? "sesi" : "keluar";
+  const status =
+    reason === "nonaktif"
+      ? "nonaktif"
+      : reason === "sesi"
+        ? "sesi"
+        : reason === "role"
+          ? "role"
+          : "keluar";
   await signOut({
     redirectTo: `/masuk?status=${status}`,
   });

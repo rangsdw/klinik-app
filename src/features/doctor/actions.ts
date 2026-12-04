@@ -3,9 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/rbac";
 import { db } from "@/lib/db";
-import { jakartaTodayStr, parseDateOnlyUtc } from "@/lib/date";
+import { jakartaTodayStr, parseDateOnlyUtc, toDateInput } from "@/lib/date";
 import { type ActionResult, firstErrors } from "@/lib/action-result";
+import { nextQueueNumber } from "@/features/appointments/service";
 import {
+  doctorAllowedStatusSchema,
   updateScheduleSchema,
   type UpdateScheduleInput,
   saveSoapRecordSchema,
@@ -33,41 +35,138 @@ export async function updateScheduleAction(
   const doctor = await requireRole("DOCTOR");
   const parsed = updateScheduleSchema.safeParse(input);
   if (!parsed.success) {
-    return { ok: false, fieldErrors: firstErrors(parsed.error.flatten().fieldErrors) };
+    const firstFieldError = Object.values(parsed.error.flatten().fieldErrors).flat()[0];
+    return {
+      ok: false,
+      message: firstFieldError,
+      fieldErrors: firstErrors(parsed.error.flatten().fieldErrors),
+    };
   }
 
-  const appointment = await db.appointment.findUnique({
-    where: { id: appointmentId },
-  });
+  const newDate = parseDateOnlyUtc(parsed.data.appointmentDate);
+  const todayStr = jakartaTodayStr();
 
-  if (!appointment || appointment.doctorId !== doctor.id) {
-    return { ok: false, message: "Janji temu tidak ditemukan atau Anda tidak memiliki akses." };
-  }
+  try {
+    await db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM appointments WHERE id = ${appointmentId} FOR UPDATE`;
 
-  const newDate = new Date(`${parsed.data.appointmentDate}T00:00:00.000Z`);
-
-  await db.$transaction(async (tx) => {
-    await tx.appointment.update({
-      where: { id: appointmentId },
-      data: {
-        appointmentDate: newDate,
-        startTime: parsed.data.startTime,
-        endTime: parsed.data.endTime,
-        status: parsed.data.status,
-      },
-    });
-
-    if (appointment.status !== parsed.data.status) {
-      await tx.appointmentHistory.create({
-        data: {
-          appointmentId,
-          status: parsed.data.status,
-          notes: `Jadwal diubah oleh dr. ${doctor.name} ke ${parsed.data.appointmentDate} ${parsed.data.startTime}-${parsed.data.endTime}`,
-          changedByUserId: doctor.id,
+      const appointment = await tx.appointment.findUnique({
+        where: { id: appointmentId },
+        include: {
+          medicalRecord: {
+            select: {
+              id: true,
+              pharmacyStatus: true,
+              payment: { select: { id: true } },
+            },
+          },
         },
       });
+
+      if (!appointment || appointment.doctorId !== doctor.id) {
+        throw new Error("NOT_FOUND");
+      }
+      if (!["CONFIRMED", "IN_PROGRESS"].includes(appointment.status)) {
+        throw new Error("STATUS_LOCKED");
+      }
+      if (appointment.medicalRecord?.payment) {
+        throw new Error("PAYMENT_LOCKED");
+      }
+      if (appointment.medicalRecord && appointment.medicalRecord.pharmacyStatus !== "WAITING") {
+        throw new Error("PHARMACY_LOCKED");
+      }
+
+      const oldDateStr = toDateInput(appointment.appointmentDate);
+      const dateChanged = parsed.data.appointmentDate !== oldDateStr;
+
+      if (dateChanged) {
+        if (parsed.data.appointmentDate < todayStr) {
+          throw new Error("PAST_DATE");
+        }
+        if (appointment.status === "IN_PROGRESS" || parsed.data.status === "IN_PROGRESS") {
+          throw new Error("CANNOT_MOVE_IN_PROGRESS");
+        }
+      }
+
+      if (parsed.data.status === "IN_PROGRESS" && parsed.data.appointmentDate !== todayStr) {
+        throw new Error("NOT_TODAY");
+      }
+
+      const now = new Date();
+      const nextQueue = dateChanged
+        ? await nextQueueNumber(tx, doctor.id, parsed.data.appointmentDate)
+        : appointment.queueNumber;
+
+      await tx.appointment.update({
+        where: { id: appointmentId },
+        data: {
+          appointmentDate: newDate,
+          startTime: parsed.data.startTime,
+          endTime: parsed.data.endTime,
+          status: parsed.data.status,
+          ...(dateChanged
+            ? {
+                queueNumber: nextQueue,
+                scheduleId: null,
+                checkedInAt: null,
+                checkedInByUserId: null,
+                calledAt: null,
+              }
+            : parsed.data.status === "IN_PROGRESS"
+              ? {
+                  calledAt: appointment.calledAt ?? now,
+                  checkedInAt: appointment.checkedInAt ?? now,
+                }
+              : {}),
+        },
+      });
+
+      if (appointment.status !== parsed.data.status || dateChanged) {
+        await tx.appointmentHistory.create({
+          data: {
+            appointmentId,
+            status: parsed.data.status,
+            notes: `Jadwal diubah oleh dr. ${doctor.name} ke ${parsed.data.appointmentDate} ${parsed.data.startTime}-${parsed.data.endTime}`,
+            changedByUserId: doctor.id,
+          },
+        });
+      }
+    });
+  } catch (error) {
+    if (error instanceof Error) {
+      if (error.message === "NOT_FOUND") {
+        return { ok: false, message: "Janji temu tidak ditemukan atau Anda tidak memiliki akses." };
+      }
+      if (error.message === "STATUS_LOCKED") {
+        return {
+          ok: false,
+          message: "Jadwal atau status janji yang sudah selesai/dibatalkan tidak dapat diubah.",
+        };
+      }
+      if (error.message === "PAYMENT_LOCKED" || error.message === "PHARMACY_LOCKED") {
+        return {
+          ok: false,
+          message: "Janji temu sudah diproses farmasi/kasir dan tidak dapat diubah lagi.",
+        };
+      }
+      if (error.message === "PAST_DATE") {
+        return { ok: false, message: "Tanggal tujuan tidak boleh di masa lalu." };
+      }
+      if (error.message === "CANNOT_MOVE_IN_PROGRESS") {
+        return {
+          ok: false,
+          message: "Pemeriksaan yang sedang berlangsung tidak dapat dipindahkan ke tanggal lain.",
+        };
+      }
+      if (error.message === "NOT_TODAY") {
+        return {
+          ok: false,
+          message: "Status Sedang Diperiksa hanya berlaku untuk jadwal hari ini.",
+        };
+      }
     }
-  });
+    return { ok: false, message: "Gagal memperbarui jadwal appointment." };
+  }
 
   revalidateDoctorAndQueuePages(appointmentId);
   return { ok: true, message: "Jadwal appointment berhasil diperbarui." };
@@ -78,33 +177,99 @@ export async function setAppointmentStatusAction(
   status: AppointmentStatus,
 ): Promise<ActionResult> {
   const doctor = await requireRole("DOCTOR");
-
-  const appointment = await db.appointment.findUnique({
-    where: { id: appointmentId },
-  });
-
-  if (!appointment || appointment.doctorId !== doctor.id) {
-    return { ok: false, message: "Akses tidak sah." };
+  const parsedStatus = doctorAllowedStatusSchema.safeParse(status);
+  if (!parsedStatus.success) {
+    return { ok: false, message: "Status janji temu tidak diizinkan." };
   }
 
-  await db.$transaction(async (tx) => {
-    await tx.appointment.update({
-      where: { id: appointmentId },
-      data: { status },
-    });
+  const nextStatus = parsedStatus.data;
+  const todayStr = jakartaTodayStr();
 
-    await tx.appointmentHistory.create({
-      data: {
-        appointmentId,
-        status,
-        notes: `Status diubah menjadi ${status} oleh dr. ${doctor.name}`,
-        changedByUserId: doctor.id,
-      },
+  try {
+    await db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM appointments WHERE id = ${appointmentId} FOR UPDATE`;
+
+      const appointment = await tx.appointment.findUnique({
+        where: { id: appointmentId },
+        include: {
+          medicalRecord: {
+            select: {
+              id: true,
+              pharmacyStatus: true,
+              payment: { select: { id: true } },
+            },
+          },
+        },
+      });
+
+      if (!appointment || appointment.doctorId !== doctor.id) {
+        throw new Error("NOT_FOUND");
+      }
+      if (!["CONFIRMED", "IN_PROGRESS"].includes(appointment.status)) {
+        throw new Error("STATUS_LOCKED");
+      }
+      if (appointment.medicalRecord?.payment) {
+        throw new Error("PAYMENT_LOCKED");
+      }
+      if (appointment.medicalRecord && appointment.medicalRecord.pharmacyStatus !== "WAITING") {
+        throw new Error("PHARMACY_LOCKED");
+      }
+      if (nextStatus === "IN_PROGRESS" && toDateInput(appointment.appointmentDate) !== todayStr) {
+        throw new Error("NOT_TODAY");
+      }
+
+      const now = new Date();
+      await tx.appointment.update({
+        where: { id: appointmentId },
+        data: {
+          status: nextStatus,
+          ...(nextStatus === "IN_PROGRESS"
+            ? {
+                calledAt: appointment.calledAt ?? now,
+                checkedInAt: appointment.checkedInAt ?? now,
+              }
+            : {}),
+        },
+      });
+
+      await tx.appointmentHistory.create({
+        data: {
+          appointmentId,
+          status: nextStatus,
+          notes: `Status diubah menjadi ${nextStatus} oleh dr. ${doctor.name}`,
+          changedByUserId: doctor.id,
+        },
+      });
     });
-  });
+  } catch (error) {
+    if (error instanceof Error) {
+      if (error.message === "NOT_FOUND") {
+        return { ok: false, message: "Akses tidak sah." };
+      }
+      if (error.message === "STATUS_LOCKED") {
+        return {
+          ok: false,
+          message: "Status janji yang sudah selesai atau dibatalkan tidak dapat diubah.",
+        };
+      }
+      if (error.message === "PAYMENT_LOCKED" || error.message === "PHARMACY_LOCKED") {
+        return {
+          ok: false,
+          message: "Janji temu sudah diproses farmasi/kasir dan tidak dapat diubah.",
+        };
+      }
+      if (error.message === "NOT_TODAY") {
+        return {
+          ok: false,
+          message: "Pasien hanya dapat dipanggil pada tanggal janji temu hari ini.",
+        };
+      }
+    }
+    return { ok: false, message: "Gagal mengubah status antrean." };
+  }
 
   revalidateDoctorAndQueuePages(appointmentId);
-  return { ok: true, message: `Status antrean diubah ke ${status}.` };
+  return { ok: true, message: `Status antrean diubah ke ${nextStatus}.` };
 }
 
 export async function startExaminationAction(appointmentId: string): Promise<ActionResult> {
@@ -123,10 +288,14 @@ export async function startExaminationAction(appointmentId: string): Promise<Act
   }
 
   if (appointment.status === "IN_PROGRESS") {
-    if (!appointment.calledAt) {
+    const now = new Date();
+    if (!appointment.calledAt || !appointment.checkedInAt) {
       await db.appointment.update({
         where: { id: appointmentId },
-        data: { calledAt: new Date() },
+        data: {
+          calledAt: appointment.calledAt ?? now,
+          checkedInAt: appointment.checkedInAt ?? now,
+        },
       });
     }
     revalidateDoctorAndQueuePages(appointmentId);
@@ -140,12 +309,21 @@ export async function startExaminationAction(appointmentId: string): Promise<Act
     };
   }
 
+  if (toDateInput(appointment.appointmentDate) !== jakartaTodayStr()) {
+    return {
+      ok: false,
+      message: "Pasien hanya dapat dipanggil pada tanggal janji temu hari ini.",
+    };
+  }
+
+  const now = new Date();
   await db.$transaction(async (tx) => {
     await tx.appointment.update({
       where: { id: appointmentId },
       data: {
         status: "IN_PROGRESS",
-        calledAt: appointment.calledAt ?? new Date(),
+        calledAt: appointment.calledAt ?? now,
+        checkedInAt: appointment.checkedInAt ?? now,
       },
     });
 
@@ -186,7 +364,7 @@ export async function saveSoapRecordAction(
     markCompleted,
   } = parsed.data;
 
-  // Validasi: Diagnosis (Assessment) wajib diisi bila menyelesaikan sesi pemeriksaan
+  // Validasi awal: Diagnosis (Assessment) wajib diisi bila menyelesaikan sesi pemeriksaan
   if (markCompleted && (!assessment || !assessment.trim())) {
     return {
       ok: false,
@@ -194,26 +372,44 @@ export async function saveSoapRecordAction(
     };
   }
 
-  const appointment = await db.appointment.findUnique({
-    where: { id: appointmentId },
-  });
-
-  if (!appointment || appointment.doctorId !== doctor.id) {
-    return { ok: false, message: "Janji temu tidak ditemukan atau akses ditolak." };
-  }
-
   try {
     await db.$transaction(async (tx) => {
-      // 1. Cek apakah resep sudah dikunci/diproses oleh staf farmasi
+      await tx.$queryRaw`SELECT id FROM appointments WHERE id = ${appointmentId} FOR UPDATE`;
+
+      const appointment = await tx.appointment.findUnique({
+        where: { id: appointmentId },
+      });
+
+      if (!appointment || appointment.doctorId !== doctor.id) {
+        throw new Error("NOT_FOUND");
+      }
+
+      if (!["CONFIRMED", "IN_PROGRESS", "COMPLETED"].includes(appointment.status)) {
+        throw new Error(`INVALID_STATUS:${appointment.status}`);
+      }
+
+      // 1. Cek apakah resep sudah dikunci kasir atau staf farmasi
       const existing = await tx.medicalRecord.findUnique({
         where: { appointmentId },
-        select: { pharmacyStatus: true },
+        select: {
+          id: true,
+          pharmacyStatus: true,
+          payment: { select: { id: true } },
+        },
       });
+      if (existing?.payment) {
+        throw new Error("PAYMENT_LOCKED");
+      }
       if (existing && existing.pharmacyStatus !== "WAITING") {
         throw new Error("PHARMACY_LOCKED");
       }
 
-      // 2. Validasi stok obat yang siap diserahkan (batch aktif, belum kedaluwarsa, & sudah diverifikasi)
+      const effectiveCompleted = markCompleted || appointment.status === "COMPLETED";
+      if (effectiveCompleted && (!assessment || !assessment.trim())) {
+        throw new Error("ASSESSMENT_REQUIRED");
+      }
+
+      // 2. Validasi stok obat yang siap diserahkan (batch aktif, belum kedaluwarsa, & terverifikasi, dikurangi resep aktif lain)
       if (prescriptions && prescriptions.length > 0) {
         const requestedTotals = new Map<string, number>();
         for (const item of prescriptions) {
@@ -225,20 +421,35 @@ export async function saveSoapRecordAction(
 
         const todayUtc = parseDateOnlyUtc(jakartaTodayStr());
         const medicineIds = [...requestedTotals.keys()];
-        const medicinesInDb = await tx.medicine.findMany({
-          where: { id: { in: medicineIds } },
-          include: {
-            batches: {
-              where: {
-                quantity: { gt: 0 },
-                expiryDate: { gte: todayUtc },
-                batchNumber: { not: "LEGACY-PERLU-VERIFIKASI" },
+        const [medicinesInDb, reservedGroups] = await Promise.all([
+          tx.medicine.findMany({
+            where: { id: { in: medicineIds } },
+            include: {
+              batches: {
+                where: {
+                  quantity: { gt: 0 },
+                  expiryDate: { gt: todayUtc },
+                  batchNumber: { not: "LEGACY-PERLU-VERIFIKASI" },
+                },
+                select: { quantity: true },
               },
-              select: { quantity: true },
             },
-          },
-        });
+          }),
+          tx.prescriptionItem.groupBy({
+            by: ["medicineId"],
+            where: {
+              medicineId: { in: medicineIds },
+              medicalRecord: {
+                pharmacyStatus: { in: ["WAITING", "PROCESSING", "READY"] },
+                appointment: { status: "COMPLETED" },
+                ...(existing ? { id: { not: existing.id } } : {}),
+              },
+            },
+            _sum: { quantity: true },
+          }),
+        ]);
         const medMap = new Map(medicinesInDb.map((m) => [m.id, m]));
+        const reservedMap = new Map(reservedGroups.map((r) => [r.medicineId, r._sum.quantity ?? 0]));
 
         for (const [medicineId, totalQty] of requestedTotals.entries()) {
           const med = medMap.get(medicineId);
@@ -248,11 +459,12 @@ export async function saveSoapRecordAction(
           if (!med.isActive) {
             throw new Error(`MEDICINE_INACTIVE:${med.name}`);
           }
-          const dispensableStock = Math.min(
-            med.stock,
-            med.batches.reduce((sum, b) => sum + b.quantity, 0),
+          const batchSum = med.batches.reduce((sum, b) => sum + b.quantity, 0);
+          const dispensableStock = Math.max(
+            0,
+            Math.min(med.stock, batchSum) - (reservedMap.get(medicineId) ?? 0),
           );
-          if (markCompleted && dispensableStock < totalQty) {
+          if (effectiveCompleted && dispensableStock < totalQty) {
             throw new Error(`INSUFFICIENT_STOCK:${med.name}:${dispensableStock}:${totalQty}`);
           }
         }
@@ -307,11 +519,16 @@ export async function saveSoapRecordAction(
       }
 
       // 5. Update status appointment & riwayat alur pemeriksaan
+      const now = new Date();
       if (markCompleted) {
         if (appointment.status !== "COMPLETED") {
           await tx.appointment.update({
             where: { id: appointmentId },
-            data: { status: "COMPLETED" },
+            data: {
+              status: "COMPLETED",
+              calledAt: appointment.calledAt ?? now,
+              checkedInAt: appointment.checkedInAt ?? now,
+            },
           });
 
           const presCount = prescriptions?.length || 0;
@@ -333,7 +550,8 @@ export async function saveSoapRecordAction(
             where: { id: appointmentId },
             data: {
               status: "IN_PROGRESS",
-              calledAt: appointment.calledAt ?? new Date(),
+              calledAt: appointment.calledAt ?? now,
+              checkedInAt: appointment.checkedInAt ?? now,
             },
           });
 
@@ -350,6 +568,28 @@ export async function saveSoapRecordAction(
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   } catch (error) {
     if (error instanceof Error) {
+      if (error.message === "NOT_FOUND") {
+        return { ok: false, message: "Janji temu tidak ditemukan atau akses ditolak." };
+      }
+      if (error.message.startsWith("INVALID_STATUS:")) {
+        const [, status] = error.message.split(":");
+        return {
+          ok: false,
+          message: `Janji temu berstatus ${status} tidak dapat diperiksa atau disimpan rekam medisnya.`,
+        };
+      }
+      if (error.message === "PAYMENT_LOCKED") {
+        return {
+          ok: false,
+          message: "Tagihan kunjungan ini sudah dibayar di Kasir. Rekam medis dan resep terkunci permanen.",
+        };
+      }
+      if (error.message === "ASSESSMENT_REQUIRED") {
+        return {
+          ok: false,
+          message: "Diagnosis (Assessment / ICD-10) wajib diisi pada kunjungan yang sudah selesai.",
+        };
+      }
       if (error.message === "PHARMACY_LOCKED") {
         return {
           ok: false,
@@ -376,6 +616,8 @@ export async function saveSoapRecordAction(
 
   revalidatePath("/staf/farmasi");
   revalidatePath("/staf/farmasi/obat");
+  revalidatePath("/staf/kasir");
+  revalidatePath("/pasien/riwayat");
   revalidateDoctorAndQueuePages(appointmentId);
   return {
     ok: true,

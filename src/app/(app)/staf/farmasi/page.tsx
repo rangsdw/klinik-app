@@ -12,6 +12,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { db } from "@/lib/db";
+import { jakartaTodayStr, parseDateOnlyUtc } from "@/lib/date";
 import { requireStaffType } from "@/lib/rbac";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -75,6 +76,8 @@ export default async function PharmacyPage({
   const q = typeof params.q === "string" ? params.q.trim().slice(0, 120) : "";
   const status = STATUSES.find((s) => s === params.status);
 
+  const today = parseDateOnlyUtc(jakartaTodayStr());
+
   const [counts, records, activeMedicines] = await Promise.all([
     db.medicalRecord.groupBy({
       by: ["pharmacyStatus"],
@@ -117,10 +120,24 @@ export default async function PharmacyPage({
     }),
     db.medicine.findMany({
       where: { isActive: true },
-      select: { stock: true, minimumStock: true },
+      select: {
+        stock: true,
+        minimumStock: true,
+        batches: {
+          where: {
+            quantity: { gt: 0 },
+            batchNumber: { not: "LEGACY-PERLU-VERIFIKASI" },
+            expiryDate: { gt: today },
+          },
+          select: { quantity: true },
+        },
+      },
     }),
   ]);
-  const lowStock = activeMedicines.filter((m) => m.stock <= m.minimumStock).length;
+  const lowStock = activeMedicines.filter((m) => {
+    const usableBatch = m.batches.reduce((sum, b) => sum + b.quantity, 0);
+    return Math.min(m.stock, usableBatch) <= m.minimumStock;
+  }).length;
 
   return (
     <div className="space-y-6">

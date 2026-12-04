@@ -129,8 +129,9 @@ describe("live queue & papan antrean staf (database)", () => {
           chiefComplaint: `Keluhan ${acc.patient.name}`,
         },
         today,
+        "07:30",
       );
-      await approveAppointmentByStaff(staff1.id, app.id);
+      await approveAppointmentByStaff(staff1.id, app.id, today);
       apps.push(app);
     }
 
@@ -228,6 +229,7 @@ describe("live queue & papan antrean staf (database)", () => {
         chiefComplaint: "Antre 1",
       },
       today,
+      "07:30",
     );
     const app2 = await bookAppointmentForPatient(
       acc2.user.id,
@@ -239,10 +241,11 @@ describe("live queue & papan antrean staf (database)", () => {
         chiefComplaint: "Antre 2",
       },
       today,
+      "07:30",
     );
 
-    await approveAppointmentByStaff(staff1.id, app1.id);
-    await approveAppointmentByStaff(staff1.id, app2.id);
+    await approveAppointmentByStaff(staff1.id, app1.id, today);
+    await approveAppointmentByStaff(staff1.id, app2.id, today);
     await performAppointmentCheckIn(staff1.id, { appointmentId: app1.id, method: "QR" }, today);
     await performAppointmentCheckIn(staff1.id, { appointmentId: app2.id, method: "QR" }, today);
 
@@ -272,8 +275,9 @@ describe("live queue & papan antrean staf (database)", () => {
         chiefComplaint: "Cek proteksi status dokter",
       },
       today,
+      "07:30",
     );
-    await approveAppointmentByStaff(staff1.id, app.id);
+    await approveAppointmentByStaff(staff1.id, app.id, today);
     await db.appointment.update({ where: { id: app.id }, data: { status: "IN_PROGRESS" } });
 
     await expect(markAppointmentNoShowByStaff(staff1.id, app.id, today)).rejects.toBeInstanceOf(
@@ -299,6 +303,7 @@ describe("live queue & papan antrean staf (database)", () => {
         chiefComplaint: "Keluhan rahasia 1",
       },
       today,
+      "07:30",
     );
     const appWaiting = await bookAppointmentForPatient(
       accOtherWaiting.user.id,
@@ -310,6 +315,7 @@ describe("live queue & papan antrean staf (database)", () => {
         chiefComplaint: "Keluhan rahasia 2",
       },
       today,
+      "07:30",
     );
     const appSelf = await bookAppointmentForPatient(
       accSelf.user.id,
@@ -321,11 +327,12 @@ describe("live queue & papan antrean staf (database)", () => {
         chiefComplaint: "Keluhan akun sendiri",
       },
       today,
+      "07:30",
     );
 
-    await approveAppointmentByStaff(staff1.id, appCalled.id);
-    await approveAppointmentByStaff(staff1.id, appWaiting.id);
-    await approveAppointmentByStaff(staff1.id, appSelf.id);
+    await approveAppointmentByStaff(staff1.id, appCalled.id, today);
+    await approveAppointmentByStaff(staff1.id, appWaiting.id, today);
+    await approveAppointmentByStaff(staff1.id, appSelf.id, today);
 
     await performAppointmentCheckIn(
       staff1.id,

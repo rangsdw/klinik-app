@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { requireRole } from "@/lib/rbac";
 import { jakartaTodayStr } from "@/lib/date";
+import { isValidCalendarDate } from "@/features/doctor/schemas";
 import {
   getDoctorAppointments,
   getDoctorStats,
@@ -19,8 +20,7 @@ export default async function DoctorDashboardPage({
 
   // Format YYYY-MM-DD (WIB)
   const todayStr = jakartaTodayStr();
-  const currentDate =
-    params.date && /^\d{4}-\d{2}-\d{2}$/.test(params.date) ? params.date : todayStr;
+  const currentDate = params.date && isValidCalendarDate(params.date) ? params.date : todayStr;
 
   const [appointments, stats] = await Promise.all([
     getDoctorAppointments(user.id, currentDate),
@@ -29,6 +29,7 @@ export default async function DoctorDashboardPage({
 
   return (
     <DoctorAppointmentView
+      doctorId={user.id}
       doctorName={user.name}
       currentDate={currentDate}
       stats={stats}

@@ -1,10 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { ForgotPasswordForm } from "@/features/auth/components/forgot-password-form";
+import { getCurrentUser } from "@/lib/rbac";
+import { homeFor } from "@/lib/roles";
 
 export const metadata: Metadata = { title: "Lupa password" };
 
-export default function ForgotPasswordPage() {
+export default async function ForgotPasswordPage() {
+  const user = await getCurrentUser();
+  if (user) {
+    redirect(homeFor(user.role, user.staffType));
+  }
   return (
     <div className="space-y-8">
       <div className="space-y-2">

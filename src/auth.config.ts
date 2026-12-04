@@ -2,7 +2,6 @@ import type { NextAuthConfig } from "next-auth";
 import { NextResponse } from "next/server";
 import {
   canAccessPath,
-  homeFor,
   rolesForPath,
   type RoleName,
   type StaffTypeName,
@@ -11,8 +10,6 @@ import {
 /** Durasi sesi: "Ingat saya" 30 hari, selain itu 12 jam. */
 export const SESSION_MAX_AGE_REMEMBER = 60 * 60 * 24 * 30;
 export const SESSION_MAX_AGE_DEFAULT = 60 * 60 * 12;
-
-const AUTH_PAGES = ["/masuk", "/daftar", "/lupa-password"];
 
 /**
  * Konfigurasi Auth.js yang edge-compatible (tanpa Prisma/bcrypt).
@@ -46,19 +43,10 @@ export const authConfig = {
       }
       return session;
     },
-    /** Pemeriksaan ringan di middleware: login & kecocokan prefix route dengan role. */
+    /** Pemeriksaan ringan di middleware: wajib login. Otorisasi role dicek dari DB di server. */
     authorized({ auth, request }) {
       const { pathname, search } = request.nextUrl;
       const user = auth?.user;
-
-      if (AUTH_PAGES.some((p) => pathname === p) && user?.role) {
-        return Response.redirect(
-          new URL(
-            homeFor(user.role as RoleName, user.staffType as StaffTypeName | null),
-            request.nextUrl,
-          ),
-        );
-      }
 
       const roles = rolesForPath(pathname);
       if (!roles) return true;

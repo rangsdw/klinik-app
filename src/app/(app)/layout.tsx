@@ -14,10 +14,20 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <div className="flex min-h-dvh">
-      <AppSidebar role={user.role} staffType={user.staffType} clinicName={clinicConfig.name} />
+      <AppSidebar
+        userId={user.id}
+        role={user.role}
+        staffType={user.staffType}
+        clinicName={clinicConfig.name}
+      />
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="border-line bg-surface sticky top-0 z-30 flex h-16 items-center gap-3 border-b px-4 sm:px-6">
-          <MobileNav role={user.role} staffType={user.staffType} clinicName={clinicConfig.name} />
+          <MobileNav
+            userId={user.id}
+            role={user.role}
+            staffType={user.staffType}
+            clinicName={clinicConfig.name}
+          />
           <div className="ml-auto">
             <UserMenu name={user.name} email={user.email} roleLabel={roleLabel} />
           </div>

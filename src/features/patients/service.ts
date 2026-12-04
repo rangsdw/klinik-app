@@ -201,7 +201,7 @@ export async function softDeleteFamilyMember(
 
     await tx.patient.update({
       where: { id: existing.id },
-      data: { deletedAt: new Date() },
+      data: { deletedAt: new Date(), nik: null },
     });
 
     return { id: existing.id };

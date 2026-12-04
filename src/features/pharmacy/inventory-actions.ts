@@ -273,3 +273,163 @@ export async function receiveStock(fd: FormData): Promise<void> {
   revalidateInventoryAndDoctorPages();
   redirect(`${base}?success=1`);
 }
+
+// Verifikasi batch legacy menjadi nomor batch & tanggal kedaluwarsa valid
+export async function verifyLegacyBatch(fd: FormData): Promise<void> {
+  const user = await requireStaffType("PHARMACY");
+
+  const batchId = formText(fd, "batchId");
+  const batchNumber = formText(fd, "batchNumber", 100).toUpperCase();
+  const expiryText = formText(fd, "expiryDate", 10);
+
+  const expiryDate = new Date(`${expiryText}T00:00:00.000Z`);
+  const today = parseDateOnlyUtc(jakartaTodayStr());
+
+  if (
+    !batchId ||
+    !batchNumber ||
+    batchNumber === LEGACY_BATCH ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(expiryText) ||
+    Number.isNaN(expiryDate.getTime()) ||
+    expiryDate.toISOString().slice(0, 10) !== expiryText ||
+    expiryDate <= today
+  ) {
+    redirect(`${base}?error=invalid`);
+  }
+
+  let errCode = "";
+  try {
+    await db.$transaction(
+      async (tx) => {
+        const legacy = await tx.medicineBatch.findFirst({
+          where: { id: batchId, batchNumber: LEGACY_BATCH, quantity: { gt: 0 } },
+          include: { medicine: { select: { id: true, stock: true } } },
+        });
+        if (!legacy) {
+          throw new Error("notfound");
+        }
+
+        const existingTarget = await tx.medicineBatch.findUnique({
+          where: {
+            medicineId_batchNumber: {
+              medicineId: legacy.medicineId,
+              batchNumber,
+            },
+          },
+        });
+
+        let targetBatchId = legacy.id;
+
+        if (existingTarget) {
+          if (existingTarget.expiryDate.toISOString().slice(0, 10) !== expiryText) {
+            throw new Error("duplicate");
+          }
+          await tx.stockLog.updateMany({
+            where: { batchId: legacy.id },
+            data: { batchId: existingTarget.id },
+          });
+          await tx.medicineBatch.update({
+            where: { id: existingTarget.id },
+            data: { quantity: { increment: legacy.quantity } },
+          });
+          await tx.medicineBatch.delete({ where: { id: legacy.id } });
+          targetBatchId = existingTarget.id;
+        } else {
+          await tx.medicineBatch.update({
+            where: { id: legacy.id },
+            data: { batchNumber, expiryDate },
+          });
+        }
+
+        await tx.stockLog.create({
+          data: {
+            medicineId: legacy.medicineId,
+            batchId: targetBatchId,
+            type: "IN",
+            quantity: 0,
+            balanceAfter: legacy.medicine.stock,
+            actorId: user.id,
+            note: `Verifikasi batch legacy menjadi ${batchNumber} (${legacy.quantity} unit)`,
+          },
+        });
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  } catch (e) {
+    errCode = errorMessage(e);
+  }
+
+  if (errCode) {
+    redirect(`${base}?error=${errCode}`);
+  }
+  revalidateInventoryAndDoctorPages();
+  redirect(`${base}?success=1`);
+}
+
+// Musnahkan (write-off) stok batch yang sudah kedaluwarsa agar Medicine.stock tetap sinkron
+export async function writeOffExpiredBatch(fd: FormData): Promise<void> {
+  const user = await requireStaffType("PHARMACY");
+  const batchId = formText(fd, "batchId");
+
+  if (!batchId) {
+    redirect(`${base}?error=invalid`);
+  }
+
+  const today = parseDateOnlyUtc(jakartaTodayStr());
+  let errCode = "";
+
+  try {
+    await db.$transaction(
+      async (tx) => {
+        const batch = await tx.medicineBatch.findFirst({
+          where: {
+            id: batchId,
+            quantity: { gt: 0 },
+            batchNumber: { not: LEGACY_BATCH },
+            expiryDate: { lte: today },
+          },
+          include: { medicine: { select: { id: true, stock: true } } },
+        });
+        if (!batch) {
+          throw new Error("notfound");
+        }
+
+        const cleared = await tx.medicineBatch.updateMany({
+          where: { id: batch.id, quantity: batch.quantity },
+          data: { quantity: 0 },
+        });
+        if (cleared.count !== 1) {
+          throw new Error("stock");
+        }
+
+        const decrementAmount = Math.min(batch.medicine.stock, batch.quantity);
+        const updatedMedicine = await tx.medicine.update({
+          where: { id: batch.medicineId },
+          data: { stock: { decrement: decrementAmount } },
+          select: { stock: true },
+        });
+
+        await tx.stockLog.create({
+          data: {
+            medicineId: batch.medicineId,
+            batchId: batch.id,
+            type: "OUT",
+            quantity: batch.quantity,
+            balanceAfter: updatedMedicine.stock,
+            actorId: user.id,
+            note: `Pemusnahan batch kedaluwarsa ${batch.batchNumber}`,
+          },
+        });
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  } catch (e) {
+    errCode = errorMessage(e);
+  }
+
+  if (errCode) {
+    redirect(`${base}?error=${errCode}`);
+  }
+  revalidateInventoryAndDoctorPages();
+  redirect(`${base}?success=1`);
+}

@@ -109,17 +109,22 @@ export type AvailableSessionSlot = {
   percentage: number;
   quotaStatus: "AVAILABLE" | "ALMOST_FULL" | "FULL";
   quotaLabel: "Tersedia" | "Hampir Penuh" | "Penuh";
+  isEnded: boolean;
 };
 
 /** Ambil daftar sesi praktik aktif beserta sisa kuota untuk dokter & tanggal tertentu. */
 export async function getAvailableSessionsForDate(
   doctorId: string,
   dateStr: string,
+  todayStr: string = jakartaTodayStr(),
+  currentTimeStr: string = jakartaCurrentTimeStr(),
 ): Promise<AvailableSessionSlot[]> {
   if (!doctorId || !DATE_REGEX.test(dateStr)) return [];
 
   const dayOfWeek = dayOfWeekFromDateStr(dateStr);
   const targetDate = parseDateOnlyUtc(dateStr);
+  const nowMinutes = timeToMinutes(currentTimeStr);
+  const isToday = dateStr === todayStr;
 
   const [schedules, bookedAppointments] = await Promise.all([
     db.doctorSchedule.findMany({
@@ -163,6 +168,7 @@ export async function getAvailableSessionsForDate(
       percentage: summary.percentage,
       quotaStatus: summary.status,
       quotaLabel: summary.label,
+      isEnded: isToday && nowMinutes > timeToMinutes(s.endTime),
     };
   });
 }

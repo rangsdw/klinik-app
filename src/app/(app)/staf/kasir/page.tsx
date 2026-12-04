@@ -12,7 +12,13 @@ export default async function CashierPage({ searchParams }: { searchParams: Prom
   const paid = await db.payment.findMany({ orderBy: { paidAt: "desc" }, take: 100 });
   return <div className="space-y-6">
     <PageHeader title="Kasir & Billing" description="Catat pembayaran yang sudah diterima dan unduh kuitansi." />
-    {params.error && <p role="alert">Pembayaran gagal. Periksa input, status farmasi, atau apakah tagihan sudah dibayar.</p>}
+    {params.error && (
+      <p role="alert">
+        {params.error === "price_changed"
+          ? "Harga obat berubah saat halaman kasir terbuka. Total tagihan telah diperbarui, silakan periksa ulang lalu catat pembayaran."
+          : "Pembayaran gagal. Periksa input, status farmasi, atau apakah tagihan sudah dibayar."}
+      </p>
+    )}
     {params.success && <p role="status">Pembayaran berhasil dicatat.</p>}
     <h2 className="text-lg font-bold">Tagihan belum dibayar ({records.length})</h2>
     {!records.length && <p>Belum ada tagihan.</p>}

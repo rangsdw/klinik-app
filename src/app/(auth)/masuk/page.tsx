@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { CircleCheck, Info } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { LoginForm } from "@/features/auth/components/login-form";
+import { getCurrentUser } from "@/lib/rbac";
+import { homeFor } from "@/lib/roles";
 
 export const metadata: Metadata = { title: "Masuk" };
 
@@ -20,6 +23,10 @@ const STATUS: Record<string, { tone: "success" | "info"; text: string }> = {
     tone: "info",
     text: "Sesi Anda sudah berakhir atau tidak lagi valid. Silakan masuk kembali.",
   },
+  role: {
+    tone: "info",
+    text: "Peran atau akses akun Anda baru diperbarui oleh admin. Silakan masuk kembali untuk menerapkan akses baru.",
+  },
 };
 
 export default async function LoginPage({
@@ -27,6 +34,10 @@ export default async function LoginPage({
 }: {
   searchParams: Promise<{ callbackUrl?: string; status?: string }>;
 }) {
+  const user = await getCurrentUser();
+  if (user) {
+    redirect(homeFor(user.role, user.staffType));
+  }
   const { callbackUrl, status } = await searchParams;
   const notice = status ? STATUS[status] : undefined;
 

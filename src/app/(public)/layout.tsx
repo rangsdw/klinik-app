@@ -2,14 +2,12 @@ import Link from "next/link";
 import { PublicNav } from "@/components/layout/public-nav";
 import { Brand } from "@/components/layout/brand";
 import { clinicConfig } from "@/config/clinic";
-import { auth } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/rbac";
 import { homeFor } from "@/lib/roles";
 
 export default async function PublicLayout({ children }: { children: React.ReactNode }) {
-  const session = await auth();
-  const dashboardHref = session?.user?.role
-    ? homeFor(session.user.role, session.user.staffType)
-    : null;
+  const user = await getCurrentUser();
+  const dashboardHref = user ? homeFor(user.role, user.staffType) : null;
   const year = new Date().getFullYear();
 
   return (

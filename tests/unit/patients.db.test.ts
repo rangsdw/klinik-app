@@ -311,6 +311,7 @@ describe("riwayat kunjungan & proteksi hapus anggota", () => {
     const childUnused = await addFamilyMember(akun.user.id, {
       name: "anak bersih",
       relationship: "CHILD",
+      nik: "3374010101200001",
       birthDate: "2020-01-01",
       gender: "FEMALE",
     });
@@ -326,9 +327,17 @@ describe("riwayat kunjungan & proteksi hapus anggota", () => {
       CannotDeleteSelfPatientError,
     );
 
-    // Anggota tanpa kunjungan dapat dihapus
+    // Anggota tanpa kunjungan dapat dihapus dan NIK-nya dibebaskan untuk pendaftaran ulang
     await softDeleteFamilyMember(akun.user.id, childUnused.id);
     expect(await getOwnedPatient(akun.user.id, childUnused.id)).toBeNull();
+    const reusedNikMember = await addFamilyMember(akun.user.id, {
+      name: "anak daftar ulang nik",
+      relationship: "CHILD",
+      nik: "3374010101200001",
+      birthDate: "2020-01-01",
+      gender: "FEMALE",
+    });
+    expect(reusedNikMember.id).not.toBe(childUnused.id);
 
     // Anggota dengan kunjungan / rekam medis ditolak
     const hash = await bcrypt.hash("rahasia123", 4);
