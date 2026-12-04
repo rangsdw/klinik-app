@@ -34,6 +34,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { saveSoapRecordAction } from "../actions";
 import type { SerializedMedicine } from "../queries";
+import { MedicalCertificateMenu } from "./medical-certificate-menu";
 
 export type PrescriptionRow = {
   medicineId: string;
@@ -446,6 +447,11 @@ export function ExaminationForm({
               Reset Draf
             </Button>
           )}
+          <MedicalCertificateMenu
+            appointmentId={appointment.id}
+            patientName={appointment.patient.name}
+            defaultReason={assessment || appointment.chiefComplaint}
+          />
           <Badge variant="outline" className="border-primary-200 bg-primary-50 text-primary-800 font-medium">
             Halaman Pemeriksaan Dokter
           </Badge>
