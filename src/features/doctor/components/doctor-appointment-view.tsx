@@ -22,6 +22,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { startExaminationAction } from "../actions";
 import { EditScheduleDialog } from "./edit-schedule-dialog";
+import { MedicalCertificateMenu } from "./medical-certificate-menu";
 import type { AppointmentStatus } from "@prisma/client";
 import type { SerializedMedicine } from "../queries";
 
@@ -441,6 +442,11 @@ export function DoctorAppointmentView({
                           item.status === "IN_PROGRESS" ||
                           item.status === "COMPLETED") && (
                           <>
+                            <MedicalCertificateMenu
+                              appointmentId={item.id}
+                              patientName={item.patient.name}
+                              defaultReason={item.medicalRecord?.assessment || item.chiefComplaint}
+                            />
                             <Button
                               variant="outline"
                               size="sm"
