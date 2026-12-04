@@ -20,6 +20,8 @@ export type SerializedMedicine = {
   unit: string;
   stock: number;
   minimumStock: number;
+  imageUrl?: string | null;
+  nearestExpiry?: Date | null;
   price: number;
   isActive: boolean;
   createdAt: Date;
@@ -194,7 +196,8 @@ export async function getMedicinesList(excludeMedicalRecordId?: string): Promise
             expiryDate: { gt: todayUtc },
             batchNumber: { not: "LEGACY-PERLU-VERIFIKASI" },
           },
-          select: { quantity: true },
+          orderBy: { expiryDate: "asc" },
+          select: { quantity: true, expiryDate: true },
         },
       },
       orderBy: { name: "asc" },
@@ -221,6 +224,7 @@ export async function getMedicinesList(excludeMedicalRecordId?: string): Promise
     return {
       ...m,
       stock: availableAfterReserved,
+      nearestExpiry: batches[0]?.expiryDate ?? null,
       price: Number(m.price),
       minimumStock: m.minimumStock ?? 10,
     };

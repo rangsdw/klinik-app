@@ -35,6 +35,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { saveSoapRecordAction } from "../actions";
 import type { SerializedMedicine } from "../queries";
 import { MedicalCertificateMenu } from "./medical-certificate-menu";
+import { getMedicineImageUrl } from "@/features/pharmacy/medicine-image";
 
 export type PrescriptionRow = {
   medicineId: string;
@@ -850,11 +851,12 @@ export function ExaminationForm({
                         const isOutOfStock = med.stock <= 0;
                         const isLowStock = med.stock > 0 && med.stock <= (med.minimumStock || 10);
                         const isAllergyRisk = checkAllergyRisk(med.name);
+                        const imageUrl = getMedicineImageUrl(med.code, med.name, med.imageUrl);
 
                         return (
                           <div
                             key={med.id}
-                            className={`flex items-center justify-between gap-2 rounded-xl p-3 border transition-all ${
+                            className={`flex items-center justify-between gap-2.5 rounded-xl p-3 border transition-all ${
                               isAllergyRisk
                                 ? "border-danger/40 bg-danger-soft/20"
                                 : isAdded
@@ -862,6 +864,16 @@ export function ExaminationForm({
                                 : "border-line bg-surface hover:border-line-strong hover:bg-paper/40"
                             }`}
                           >
+                            {imageUrl && (
+                              <div className="size-10 shrink-0 rounded-lg border border-line bg-paper/70 p-1 flex items-center justify-center overflow-hidden">
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={imageUrl}
+                                  alt={med.name}
+                                  className="max-h-full max-w-full object-contain"
+                                />
+                              </div>
+                            )}
                             <div className="min-w-0 flex-1 space-y-1">
                               <div className="flex items-center gap-1.5 flex-wrap">
                                 <h4 className="font-semibold text-ink-strong text-xs truncate">

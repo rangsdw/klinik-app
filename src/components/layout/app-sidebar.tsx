@@ -15,7 +15,9 @@ type Props = { userId: string; role: RoleName; staffType: StaffTypeName | null; 
 
 function isActive(pathname: string, href: string, all: string[]) {
   if (pathname === href) return true;
-  // Item paling spesifik yang cocok dianggap aktif (mis. /staf/farmasi, bukan /staf).
+  // Jika pathname persis cocok dengan salah satu item menu lain, jangan sorot menu induknya (mis. /staf saat di /staf/farmasi)
+  if (all.includes(pathname)) return false;
+  // Item paling spesifik yang cocok dianggap aktif (mis. /staf/farmasi/obat saat di /staf/farmasi/obat/kelola).
   const matches = all.filter((h) => pathname.startsWith(h + "/"));
   const best = matches.sort((a, b) => b.length - a.length)[0];
   return best === href;
@@ -102,10 +104,10 @@ function NavList({
                 aria-current={active ? "page" : undefined}
                 title={collapsed ? itemTitle : undefined}
                 className={cn(
-                  "flex h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors",
+                  "flex h-11 items-center gap-3 rounded-lg px-3 text-sm transition-colors border",
                   active
-                    ? "bg-primary-50 text-primary-800"
-                    : "text-ink-soft hover:bg-paper hover:text-ink-strong",
+                    ? "bg-primary-100 text-primary-900 font-semibold border-primary-300 shadow-xs"
+                    : "border-transparent font-medium text-ink-soft hover:bg-paper hover:text-ink-strong",
                   collapsed && "justify-center px-0",
                 )}
               >
@@ -114,7 +116,7 @@ function NavList({
                     aria-hidden="true"
                     className={cn(
                       "size-5",
-                      active ? "text-primary-700" : "text-ink-muted",
+                      active ? "text-primary-800" : "text-ink-muted",
                       isExamItem && activeExam && "text-primary-700 animate-pulse",
                     )}
                   />

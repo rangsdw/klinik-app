@@ -4,15 +4,18 @@
 import { db } from "@/lib/db";
 import { jakartaTodayStr, parseDateOnlyUtc } from "@/lib/date";
 import { requireStaffType } from "@/lib/rbac";
-import { DrugClass, Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { Prisma, DrugClass } from "@prisma/client";
 
 const base = "/staf/farmasi/obat";
 const LEGACY_BATCH = "LEGACY-PERLU-VERIFIKASI";
 
 function revalidateInventoryAndDoctorPages() {
   revalidatePath(base);
+  revalidatePath(`${base}/kelola`);
   revalidatePath("/staf/farmasi");
   revalidatePath("/dokter/obat");
   revalidatePath("/dokter/periksa");
@@ -58,6 +61,17 @@ export async function saveMedicine(fd: FormData): Promise<void> {
   const unit = formText(fd, "unit", 50);
   const price = number(fd, "price");
   const minimumStock = number(fd, "minimumStock");
+  const imageEntry = fd.get("image");
+  const imageFile =
+    imageEntry instanceof File && imageEntry.size > 0 ? imageEntry : null;
+
+  if (
+    imageFile &&
+    (imageFile.size > 5 * 1024 * 1024 ||
+      !["image/webp", "image/png", "image/jpeg"].includes(imageFile.type))
+  ) {
+    redirect(`${base}?error=invalid`);
+  }
 
   if (
     !code ||
@@ -74,6 +88,23 @@ export async function saveMedicine(fd: FormData): Promise<void> {
     redirect(`${base}?error=invalid`);
   }
 
+  let uploadedImageUrl: string | undefined;
+  if (imageFile) {
+    const ext =
+      imageFile.type === "image/png"
+        ? "png"
+        : imageFile.type === "image/jpeg"
+          ? "jpg"
+          : "webp";
+    const safeCode = code.toLowerCase().replace(/[^a-z0-9-_]/g, "") || "med";
+    const fileName = `${safeCode}-${Date.now()}.${ext}`;
+    const targetDir = path.join(process.cwd(), "public", "images", "medicines");
+    await mkdir(targetDir, { recursive: true });
+    const bytes = Buffer.from(await imageFile.arrayBuffer());
+    await writeFile(path.join(targetDir, fileName), bytes);
+    uploadedImageUrl = `/images/medicines/${fileName}`;
+  }
+
   try {
     const data = {
       code,
@@ -84,6 +115,7 @@ export async function saveMedicine(fd: FormData): Promise<void> {
       unit,
       price: new Prisma.Decimal(price.toFixed(2)),
       minimumStock,
+      ...(uploadedImageUrl ? { imageUrl: uploadedImageUrl } : {}),
     };
 
     if (id) {

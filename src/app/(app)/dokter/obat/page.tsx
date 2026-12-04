@@ -1,32 +1,70 @@
 import type { Metadata } from "next";
-import { Pill } from "lucide-react";
+import { AlertTriangle, CalendarClock, FlaskConical, Pill, Syringe, Tablets } from "lucide-react";
 import { requireRole } from "@/lib/rbac";
 import { getMedicinesList } from "@/features/doctor/queries";
+import { getMedicineImageUrl } from "@/features/pharmacy/medicine-image";
 import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { StatusBadge } from "@/components/ui-kit/status-badge";
+import { StatCard } from "@/components/ui-kit/stat-card";
 
 export const metadata: Metadata = { title: "Stok Obat · Dokter" };
+
+function getDosageIcon(dosageForm: string) {
+  const f = dosageForm.toLowerCase();
+  if (f.includes("sirup") || f.includes("botol") || f.includes("cair") || f.includes("tetes")) {
+    return FlaskConical;
+  }
+  if (f.includes("injeksi") || f.includes("suntik") || f.includes("ampul")) {
+    return Syringe;
+  }
+  if (f.includes("tablet") || f.includes("kaplet")) {
+    return Tablets;
+  }
+  return Pill;
+}
 
 export default async function DoctorMedicinesPage() {
   await requireRole("DOCTOR");
   const medicines = await getMedicinesList();
 
+  const now = new Date();
+  const soon = new Date(now.getTime() + 30 * 86400000);
+
+  const availableCount = medicines.filter((m) => m.stock > 0).length;
+  const lowStockCount = medicines.filter((m) => m.stock <= m.minimumStock).length;
+  const expiringCount = medicines.filter(
+    (m) => m.nearestExpiry && new Date(m.nearestExpiry) <= soon,
+  ).length;
+
   return (
     <div className="space-y-6">
-      {/* Page Header */}
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-ink-strong">Katalog &amp; Stok Obat</h1>
         <p className="text-sm text-ink-soft">
-          Informasi ketersediaan obat dan sediaan farmasi (hanya-baca untuk dokter dalam meresepkan).
+          Informasi ketersediaan obat dan sediaan farmasi untuk peresepan e-resep dokter.
         </p>
+      </div>
+
+      {/* 3 Stat Card Ringkas */}
+      <div className="grid gap-4 sm:grid-cols-3">
+        <StatCard
+          label="Obat Tersedia"
+          value={availableCount}
+          icon={Pill}
+          hint="Obat aktif siap diresepkan"
+        />
+        <StatCard
+          label="Stok Menipis"
+          value={lowStockCount}
+          icon={AlertTriangle}
+          hint="Stok di bawah atau sama dengan minimum"
+        />
+        <StatCard
+          label="Mendekati Kadaluarsa"
+          value={expiringCount}
+          icon={CalendarClock}
+          hint="Batch aktif kedaluwarsa dalam 30 hari"
+        />
       </div>
 
       {medicines.length === 0 ? (
@@ -40,95 +78,88 @@ export default async function DoctorMedicinesPage() {
           </CardContent>
         </Card>
       ) : (
-        <Card className="border-line bg-surface">
-          <CardContent className="p-0">
-            <Table>
-              <TableHeader>
-                <TableRow className="border-line bg-paper/60">
-                  <TableHead className="w-[120px] font-semibold text-ink-strong">Kode</TableHead>
-                  <TableHead className="font-semibold text-ink-strong">Nama Obat</TableHead>
-                  <TableHead className="font-semibold text-ink-strong">Golongan</TableHead>
-                  <TableHead className="font-semibold text-ink-strong">Kategori</TableHead>
-                  <TableHead className="font-semibold text-ink-strong">Bentuk Sediaan</TableHead>
-                  <TableHead className="font-semibold text-ink-strong">Satuan</TableHead>
-                  <TableHead className="text-right font-semibold text-ink-strong">Sisa Stok</TableHead>
-                  <TableHead className="w-[120px] text-center font-semibold text-ink-strong">Status</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {medicines.map((m) => {
-                  const isOutOfStock = m.stock <= 0;
-                  const isLowStock = m.stock > 0 && m.stock <= m.minimumStock;
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {medicines.map((m) => {
+            const isOutOfStock = m.stock <= 0;
+            const isLowStock = !isOutOfStock && m.stock <= m.minimumStock;
+            const Icon = getDosageIcon(m.dosageForm);
+            const imageUrl = getMedicineImageUrl(m.code, m.name, m.imageUrl);
+            const expiryText = m.nearestExpiry
+              ? new Date(m.nearestExpiry).toLocaleDateString("id-ID", {
+                  day: "2-digit",
+                  month: "short",
+                  year: "numeric",
+                  timeZone: "UTC",
+                })
+              : "-";
 
-                  return (
-                    <TableRow key={m.id} className="border-line hover:bg-paper/40">
-                      <TableCell className="font-mono text-xs font-medium text-ink-muted">
-                        {m.code}
-                      </TableCell>
-                      <TableCell className="font-semibold text-ink-strong text-sm">
-                        {m.name}
-                      </TableCell>
-                      <TableCell className="text-xs">
-                        {m.drugClass === "PRESCRIPTION" ? (
-                          <Badge variant="outline" className="border-danger/30 bg-danger-soft text-danger-ink text-[10px]">
-                            Obat Keras
-                          </Badge>
-                        ) : m.drugClass === "LIMITED_OTC" ? (
-                          <Badge variant="outline" className="border-warning/30 bg-warning-soft text-warning-ink text-[10px]">
-                            Bebas Terbatas
-                          </Badge>
-                        ) : m.drugClass === "OTC" ? (
-                          <Badge variant="outline" className="border-success/30 bg-success-soft text-success-ink text-[10px]">
-                            Obat Bebas
-                          </Badge>
-                        ) : (
-                          <span className="text-ink-muted">-</span>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-xs text-ink-soft">
-                        {m.category || "-"}
-                      </TableCell>
-                      <TableCell className="text-xs text-ink-soft">
-                        {m.dosageForm}
-                      </TableCell>
-                      <TableCell className="text-xs text-ink-soft">
-                        {m.unit}
-                      </TableCell>
-                      <TableCell className="text-right font-mono font-semibold text-sm">
-                        <span
-                          className={
-                            isOutOfStock
-                              ? "text-danger-ink"
-                              : isLowStock
-                                ? "text-warning-ink"
-                                : "text-ink-strong"
-                          }
-                        >
-                          {m.stock}
-                        </span>
-                      </TableCell>
-                      <TableCell className="text-center">
-                        {isOutOfStock ? (
-                          <Badge className="bg-danger-soft text-danger-ink border-danger/20 text-[10px]">
-                            Habis
-                          </Badge>
-                        ) : isLowStock ? (
-                          <Badge className="bg-warning-soft text-warning-ink border-warning/20 text-[10px]">
-                            Menipis
-                          </Badge>
-                        ) : (
-                          <Badge className="bg-success-soft text-success-ink border-success/20 text-[10px]">
-                            Tersedia
-                          </Badge>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
+            return (
+              <article
+                key={m.id}
+                className="border-line bg-surface shadow-card hover:border-primary-300 flex flex-col overflow-hidden rounded-2xl border transition-all"
+              >
+                <div className="bg-paper/80 border-line relative flex h-36 items-center justify-center border-b p-3">
+                  {imageUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={imageUrl}
+                      alt={m.name}
+                      className="max-h-28 w-auto max-w-full object-contain drop-shadow-xs"
+                    />
+                  ) : (
+                    <div className="bg-surface border-primary-100 flex size-16 items-center justify-center rounded-2xl border shadow-xs">
+                      <Icon aria-hidden="true" className="text-primary-700 size-8" />
+                    </div>
+                  )}
+
+                  <div className="absolute top-3 right-3">
+                    {isOutOfStock ? (
+                      <StatusBadge variant="danger">Habis</StatusBadge>
+                    ) : isLowStock ? (
+                      <StatusBadge variant="warning">Menipis</StatusBadge>
+                    ) : (
+                      <StatusBadge variant="success">Tersedia</StatusBadge>
+                    )}
+                  </div>
+
+                  <span className="border-line bg-surface text-ink-muted absolute bottom-2.5 left-3 rounded-md border px-2 py-0.5 font-mono text-[10px]">
+                    {m.code}
+                  </span>
+                </div>
+
+                <div className="p-4 space-y-2.5">
+                  <h3 className="text-ink-strong line-clamp-1 text-base font-bold" title={m.name}>
+                    {m.name}
+                  </h3>
+                  <div className="text-ink-soft space-y-1 text-xs">
+                    <p className="flex items-center justify-between">
+                      <span className="text-ink-muted">Stok :</span>
+                      <span
+                        className={
+                          isOutOfStock
+                            ? "text-danger-ink font-bold"
+                            : isLowStock
+                              ? "text-warning-ink font-bold"
+                              : "text-ink-strong font-semibold"
+                        }
+                      >
+                        {m.stock} {m.unit}
+                      </span>
+                    </p>
+                    <p className="flex items-center justify-between">
+                      <span className="text-ink-muted">Kadaluarsa :</span>
+                      <span className="text-ink-strong font-medium">{expiryText}</span>
+                    </p>
+                    <p className="flex items-center justify-between">
+                      <span className="text-ink-muted">Jenis :</span>
+                      <span className="text-ink-strong font-medium">{m.dosageForm}</span>
+                    </p>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
       )}
     </div>
   );
