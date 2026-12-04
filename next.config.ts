@@ -9,7 +9,10 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   // forbidden() + app/forbidden.tsx untuk halaman 403
-  experimental: { authInterrupts: true },
+  experimental: {
+    authInterrupts: true,
+    optimizePackageImports: ["lucide-react"],
+  },
   devIndicators: false,
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

@@ -92,36 +92,23 @@ export async function getDoctorAppointments(doctorId: string, dateStr?: string) 
 export async function getDoctorStats(doctorId: string, dateStr?: string) {
   const targetDate = parseDateOnlyUtc(dateStr || jakartaTodayStr());
 
-  const [total, waiting, inProgress, completed] = await Promise.all([
-    db.appointment.count({
-      where: {
-        doctorId,
-        appointmentDate: targetDate,
-        status: { in: DOCTOR_QUEUE_STATUSES },
-      },
-    }),
-    db.appointment.count({
-      where: {
-        doctorId,
-        appointmentDate: targetDate,
-        status: "CONFIRMED",
-      },
-    }),
-    db.appointment.count({
-      where: {
-        doctorId,
-        appointmentDate: targetDate,
-        status: "IN_PROGRESS",
-      },
-    }),
-    db.appointment.count({
-      where: {
-        doctorId,
-        appointmentDate: targetDate,
-        status: "COMPLETED",
-      },
-    }),
-  ]);
+  const grouped = await db.appointment.groupBy({
+    by: ["status"],
+    where: {
+      doctorId,
+      appointmentDate: targetDate,
+      status: { in: DOCTOR_QUEUE_STATUSES },
+    },
+    _count: { _all: true },
+  });
+
+  const countMap = new Map<AppointmentStatus, number>(
+    grouped.map((g) => [g.status, g._count._all]),
+  );
+  const waiting = countMap.get("CONFIRMED") ?? 0;
+  const inProgress = countMap.get("IN_PROGRESS") ?? 0;
+  const completed = countMap.get("COMPLETED") ?? 0;
+  const total = grouped.reduce((sum, g) => sum + g._count._all, 0);
 
   return { total, waiting, inProgress, completed };
 }
@@ -156,10 +143,11 @@ export async function getPatientsWithHistory(searchQuery?: string) {
           },
         },
         orderBy: { appointmentDate: "desc" },
+        take: 15,
       },
     },
     orderBy: { name: "asc" },
-    take: 50,
+    take: trimmed ? 40 : 25,
   });
 
   // Serialize Decimal objects to plain numbers for Client Components

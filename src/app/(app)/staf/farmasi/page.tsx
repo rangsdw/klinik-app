@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Clock,
   FlaskConical,
+  History,
   Package,
   PackageCheck,
   PackagePlus,
@@ -82,7 +83,9 @@ export default async function PharmacyPage({
       where: {
         prescriptions: { some: {} },
         appointment: { status: "COMPLETED" },
-        ...(status ? { pharmacyStatus: status } : {}),
+        ...(status
+          ? { pharmacyStatus: status }
+          : { pharmacyStatus: { in: ["WAITING", "PROCESSING", "READY"] } }),
         ...(q
           ? {
               OR: [
@@ -92,7 +95,10 @@ export default async function PharmacyPage({
             }
           : {}),
       },
-      orderBy: { createdAt: "desc" },
+      orderBy:
+        status === "DISPENSED"
+          ? { pharmacyDispensedAt: "desc" }
+          : { createdAt: "desc" },
       take: 100,
       select: {
         id: true,
@@ -144,6 +150,8 @@ export default async function PharmacyPage({
 
   const waitingCount = counts.find((c) => c.pharmacyStatus === "WAITING")?._count._all ?? 0;
   const readyCount = counts.find((c) => c.pharmacyStatus === "READY")?._count._all ?? 0;
+  const dispensedCount = counts.find((c) => c.pharmacyStatus === "DISPENSED")?._count._all ?? 0;
+  const isHistoryView = status === "DISPENSED";
 
   return (
     <div className="space-y-6">
@@ -239,10 +247,10 @@ export default async function PharmacyPage({
         </Link>
       </div>
 
-      {/* Layout 2 Kolom Kiri & Kanan */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
+      {/* Layout 2 Kolom Kiri & Kanan (Sejajar) */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-stretch">
         {/* KIRI: Card List Stok yang Menipis */}
-        <Card className="border-line bg-surface shadow-card lg:col-span-5">
+        <Card className="border-line bg-surface shadow-card flex h-full flex-col lg:col-span-5">
           <CardHeader className="border-line flex flex-row items-center justify-between gap-2 border-b pb-3.5">
             <CardTitle className="text-ink-strong flex items-center gap-2 text-base font-bold">
               <AlertTriangle aria-hidden="true" className="text-warning-ink size-4 shrink-0" />
@@ -256,9 +264,9 @@ export default async function PharmacyPage({
             </Link>
           </CardHeader>
 
-          <CardContent className="p-4">
+          <CardContent className="flex flex-1 flex-col p-4">
             {lowStockMedicines.length === 0 ? (
-              <div className="border-line bg-paper/40 rounded-xl border border-dashed py-10 text-center">
+              <div className="border-line bg-paper/40 flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed py-10 text-center">
                 <CheckCircle2 className="text-success-ink mx-auto mb-2 size-8" />
                 <p className="text-ink-strong text-sm font-semibold">Semua Stok Aman</p>
                 <p className="text-ink-muted mt-1 text-xs">
@@ -306,16 +314,35 @@ export default async function PharmacyPage({
         </Card>
 
         {/* KANAN: Card List E-Resep dari Dokter */}
-        <Card className="border-line bg-surface shadow-card lg:col-span-7">
+        <Card className="border-line bg-surface shadow-card flex h-full flex-col lg:col-span-7">
           <CardHeader className="border-line space-y-3 border-b pb-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <CardTitle className="text-ink-strong flex items-center gap-2 text-base font-bold">
                 <Pill aria-hidden="true" className="text-primary-700 size-4 shrink-0" />
-                <span>E-Resep dari Dokter</span>
+                <span>{isHistoryView ? "Histori E-Resep Selesai" : "E-Resep dari Dokter"}</span>
               </CardTitle>
-              <span className="text-ink-muted text-xs">
-                {records.length} resep ditampilkan
-              </span>
+
+              <div className="flex items-center gap-2">
+                <Button
+                  asChild
+                  size="sm"
+                  variant={!isHistoryView ? "default" : "outline"}
+                  className="h-8 text-xs"
+                >
+                  <Link href="/staf/farmasi">Antrean Aktif</Link>
+                </Button>
+                <Button
+                  asChild
+                  size="sm"
+                  variant={isHistoryView ? "default" : "outline"}
+                  className="h-8 gap-1.5 text-xs"
+                >
+                  <Link href="/staf/farmasi?status=DISPENSED">
+                    <History aria-hidden="true" className="size-3.5" />
+                    <span>Histori E-Resep ({dispensedCount})</span>
+                  </Link>
+                </Button>
+              </div>
             </div>
 
             <form className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
@@ -350,7 +377,7 @@ export default async function PharmacyPage({
             </form>
           </CardHeader>
 
-          <CardContent className="p-4">
+          <CardContent className="flex-1 p-4">
             {records.length === 0 ? (
               <EmptyState
                 icon={Pill}

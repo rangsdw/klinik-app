@@ -11,10 +11,16 @@ import {
   Activity,
   AlertCircle,
   Pill,
-  ChevronRight,
+  ChevronDown,
   Info,
+  MapPin,
+  Phone,
+  UserCheck,
+  Cake,
+  UserRound,
+  Hourglass,
 } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -39,6 +45,8 @@ type PatientItem = {
   allergies: string | null;
   specialConditions: string | null;
   phone: string | null;
+  address: string | null;
+  createdAt: Date;
   appointments: {
     id: string;
     appointmentDate: Date;
@@ -76,13 +84,22 @@ type Props = {
   searchQuery: string;
 };
 
+function calculateAge(birthDate: Date | string) {
+  const b = new Date(birthDate);
+  const now = new Date();
+  let age = now.getUTCFullYear() - b.getUTCFullYear();
+  const monthDiff = now.getUTCMonth() - b.getUTCMonth();
+  if (monthDiff < 0 || (monthDiff === 0 && now.getUTCDate() < b.getUTCDate())) {
+    age--;
+  }
+  return Math.max(0, age);
+}
+
 export function PatientHistoryViewer({ initialPatients, searchQuery }: Props) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [query, setQuery] = useState(searchQuery);
-  const [selectedPatient, setSelectedPatient] = useState<PatientItem | null>(
-    initialPatients.length > 0 ? initialPatients[0] : null,
-  );
+  const [expandedPatientId, setExpandedPatientId] = useState<string | null>(null);
   const [viewingAppointment, setViewingAppointment] = useState<
     PatientItem["appointments"][0] | null
   >(null);
@@ -98,13 +115,17 @@ export function PatientHistoryViewer({ initialPatients, searchQuery }: Props) {
     router.push(`/dokter/pasien?${params.toString()}`);
   }
 
+  function togglePatient(id: string) {
+    setExpandedPatientId((prev) => (prev === id ? null : id));
+  }
+
   return (
     <div className="space-y-6">
       {/* Page Header */}
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-ink-strong">Daftar Pasien</h1>
         <p className="text-sm text-ink-soft">
-          Cari pasien untuk melihat profil dan rekam jejak riwayat janji temu beserta catatan medisnya.
+          Klik kartu pasien untuk membuka profil lengkap dan histori appointment.
         </p>
       </div>
 
@@ -141,7 +162,7 @@ export function PatientHistoryViewer({ initialPatients, searchQuery }: Props) {
         </CardContent>
       </Card>
 
-      {/* Main Content Area */}
+      {/* Daftar Card Pasien (Expandable ke Bawah dengan Animasi) */}
       {initialPatients.length === 0 ? (
         <Card className="border-line border-dashed bg-paper/40 py-16 text-center">
           <CardContent>
@@ -157,191 +178,239 @@ export function PatientHistoryViewer({ initialPatients, searchQuery }: Props) {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {/* Kolom Kiri: List Pasien */}
-          <div className="space-y-3 lg:col-span-5">
-            <h2 className="text-sm font-semibold text-ink-strong">
-              Hasil Pasien ({initialPatients.length})
-            </h2>
-            <div className="space-y-2 max-h-[600px] overflow-y-auto pr-1">
-              {initialPatients.map((p) => {
-                const isSelected = selectedPatient?.id === p.id;
-                return (
-                  <button
-                    key={p.id}
-                    onClick={() => setSelectedPatient(p)}
-                    className={`w-full text-left rounded-xl p-3.5 border transition-all ${
-                      isSelected
-                        ? "border-primary-600 bg-primary-50/70 shadow-xs"
-                        : "border-line bg-surface hover:border-line-strong hover:bg-paper/50"
-                    }`}
-                  >
-                    <div className="flex items-start justify-between">
-                      <div>
-                        <h4 className="font-semibold text-ink-strong text-sm">{p.name}</h4>
-                        <p className="font-mono text-xs text-primary-700">{p.medicalRecordNumber}</p>
-                      </div>
-                      <Badge variant="outline" className="text-[10px]">
-                        {p.gender === "MALE" ? "Laki-laki" : "Perempuan"}
-                      </Badge>
-                    </div>
+        <div className="space-y-3">
+          {initialPatients.map((patient) => {
+            const isExpanded = expandedPatientId === patient.id;
 
-                    {(p.allergies || p.specialConditions) && (
-                      <p className="text-[11px] text-danger-ink mt-2 truncate flex items-center gap-1">
-                        <AlertCircle className="size-3 shrink-0" />
-                        {p.allergies ? `Alergi: ${p.allergies}` : p.specialConditions}
-                      </p>
-                    )}
-
-                    <div className="flex items-center justify-between text-xs text-ink-muted mt-2 pt-2 border-t border-line/60">
-                      <span>{p.appointments.length} Riwayat Janji</span>
-                      <ChevronRight className="size-3.5" />
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Kolom Kanan: Detail Riwayat Appointment Pasien */}
-          <div className="lg:col-span-7">
-            {selectedPatient ? (
-              <Card className="border-line bg-surface">
-                <CardHeader className="border-b border-line pb-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <CardTitle className="text-lg font-bold text-ink-strong">
-                        {selectedPatient.name}
-                      </CardTitle>
-                      <CardDescription className="font-mono text-xs text-primary-700 mt-0.5">
-                        No. RM: {selectedPatient.medicalRecordNumber}
-                      </CardDescription>
-                    </div>
-                    <Badge variant="outline" className="text-xs">
-                      {selectedPatient.gender === "MALE" ? "Laki-laki" : "Perempuan"}
-                    </Badge>
+            return (
+              <div
+                key={patient.id}
+                className={`border-line bg-surface shadow-card overflow-hidden rounded-2xl border transition-colors duration-200 ${
+                  isExpanded ? "border-primary-400 ring-1 ring-primary-200" : "hover:border-primary-300"
+                }`}
+              >
+                {/* Header Card: Hanya Nama & ID Pasien */}
+                <button
+                  type="button"
+                  onClick={() => togglePatient(patient.id)}
+                  aria-expanded={isExpanded}
+                  className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left transition-colors hover:bg-primary-50/30"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <h3 className="text-ink-strong truncate text-base font-bold">
+                      {patient.name}
+                    </h3>
+                    <p className="text-primary-700 font-mono text-xs font-medium">
+                      {patient.medicalRecordNumber}
+                    </p>
                   </div>
 
-                  {/* Red Flag Info */}
-                  {(selectedPatient.allergies || selectedPatient.specialConditions) && (
-                    <div className="rounded-lg bg-danger-soft border border-danger/20 p-2.5 mt-3 text-xs text-danger-ink flex items-start gap-1.5">
-                      <AlertCircle className="size-4 shrink-0 mt-0.5 text-danger" />
-                      <div>
-                        {selectedPatient.allergies && (
-                          <p>
-                            <span className="font-semibold">Alergi:</span> {selectedPatient.allergies}
+                  <ChevronDown
+                    className={`text-ink-muted size-5 shrink-0 transition-transform duration-300 ${
+                      isExpanded ? "rotate-180 text-primary-700" : ""
+                    }`}
+                  />
+                </button>
+
+                {/* Konten Detail Expandable ke Bawah dengan Animasi Halus */}
+                <div
+                  className={`grid transition-all duration-300 ease-out ${
+                    isExpanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+                  }`}
+                >
+                  <div className="overflow-hidden">
+                    <div className="border-line space-y-5 border-t bg-paper/30 p-5">
+                      {/* Grid 2 Kolom sesuai susunan:
+                          Kiri: Alamat, No. HP, Waktu Pendaftaran
+                          Kanan: Tanggal Lahir, Umur, Jenis Kelamin */}
+                      <div className="border-line bg-surface grid grid-cols-1 gap-4 rounded-xl border p-4 sm:grid-cols-2">
+                        <div className="flex items-start gap-2.5">
+                          <MapPin className="text-primary-700 mt-0.5 size-4 shrink-0" />
+                          <div>
+                            <p className="text-ink-muted text-xs">Alamat</p>
+                            <p className="text-ink-strong mt-0.5 text-xs font-medium">
+                              {patient.address || "-"}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-start gap-2.5">
+                          <Cake className="text-primary-700 mt-0.5 size-4 shrink-0" />
+                          <div>
+                            <p className="text-ink-muted text-xs">Tanggal Lahir</p>
+                            <p className="text-ink-strong mt-0.5 text-xs font-medium">
+                              {new Date(patient.birthDate).toLocaleDateString("id-ID", {
+                                day: "numeric",
+                                month: "long",
+                                year: "numeric",
+                                timeZone: "UTC",
+                              })}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-start gap-2.5">
+                          <Phone className="text-primary-700 mt-0.5 size-4 shrink-0" />
+                          <div>
+                            <p className="text-ink-muted text-xs">No. HP</p>
+                            <p className="text-ink-strong mt-0.5 text-xs font-medium">
+                              {patient.phone || "-"}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-start gap-2.5">
+                          <Hourglass className="text-primary-700 mt-0.5 size-4 shrink-0" />
+                          <div>
+                            <p className="text-ink-muted text-xs">Umur</p>
+                            <p className="text-ink-strong mt-0.5 text-xs font-medium">
+                              {calculateAge(patient.birthDate)} tahun
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-start gap-2.5">
+                          <UserCheck className="text-primary-700 mt-0.5 size-4 shrink-0" />
+                          <div>
+                            <p className="text-ink-muted text-xs">Waktu Pendaftaran</p>
+                            <p className="text-ink-strong mt-0.5 text-xs font-medium">
+                              {new Date(patient.createdAt).toLocaleString("id-ID", {
+                                day: "numeric",
+                                month: "long",
+                                year: "numeric",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                                timeZone: "Asia/Jakarta",
+                              })}{" "}
+                              WIB
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-start gap-2.5">
+                          <UserRound className="text-primary-700 mt-0.5 size-4 shrink-0" />
+                          <div>
+                            <p className="text-ink-muted text-xs">Jenis Kelamin</p>
+                            <p className="text-ink-strong mt-0.5 text-xs font-medium">
+                              {patient.gender === "MALE" ? "Laki-laki" : "Perempuan"}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Alergi / Kondisi Khusus */}
+                      {(patient.allergies || patient.specialConditions) && (
+                        <div className="border-danger/30 bg-danger-soft text-danger-ink rounded-xl border p-3 text-xs">
+                          <div className="flex items-start gap-2">
+                            <AlertCircle className="text-danger mt-0.5 size-4 shrink-0" />
+                            <div className="space-y-0.5">
+                              {patient.allergies && (
+                                <p>
+                                  <span className="font-bold">Alergi:</span> {patient.allergies}
+                                </p>
+                              )}
+                              {patient.specialConditions && (
+                                <p>
+                                  <span className="font-bold">Kondisi Khusus:</span>{" "}
+                                  {patient.specialConditions}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Histori Appointment */}
+                      <div className="space-y-3">
+                        <h4 className="text-ink-strong flex items-center gap-2 text-sm font-bold">
+                          <Calendar className="text-primary-700 size-4" />
+                          <span>Histori Appointment ({patient.appointments.length})</span>
+                        </h4>
+
+                        {patient.appointments.length === 0 ? (
+                          <p className="text-ink-muted border-line bg-surface rounded-xl border border-dashed py-6 text-center text-xs italic">
+                            Pasien ini belum memiliki riwayat appointment.
                           </p>
-                        )}
-                        {selectedPatient.specialConditions && (
-                          <p>
-                            <span className="font-semibold">Kondisi:</span>{" "}
-                            {selectedPatient.specialConditions}
-                          </p>
+                        ) : (
+                          <div className="space-y-2.5">
+                            {patient.appointments.map((app) => {
+                              const hasPrescriptions =
+                                app.medicalRecord && app.medicalRecord.prescriptions.length > 0;
+
+                              return (
+                                <div
+                                  key={app.id}
+                                  className="border-line bg-surface rounded-xl border p-3.5 space-y-2"
+                                >
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-ink-strong">
+                                      <span>
+                                        {new Date(app.appointmentDate).toLocaleDateString("id-ID", {
+                                          day: "numeric",
+                                          month: "short",
+                                          year: "numeric",
+                                        })}
+                                      </span>
+                                      <span className="text-ink-muted">·</span>
+                                      <span className="flex items-center gap-1 font-normal text-ink-soft">
+                                        <Clock className="size-3.5" />
+                                        {app.startTime} WIB
+                                      </span>
+                                    </div>
+                                    <Badge variant="outline" className="text-[10px]">
+                                      {app.status}
+                                    </Badge>
+                                  </div>
+
+                                  <p className="text-ink-soft text-xs">
+                                    <span className="text-ink-strong font-medium">Dokter:</span>{" "}
+                                    {app.doctor.name}
+                                  </p>
+
+                                  {app.chiefComplaint && (
+                                    <p className="text-ink-soft text-xs">
+                                      <span className="text-ink-strong font-medium">Keluhan:</span>{" "}
+                                      {app.chiefComplaint}
+                                    </p>
+                                  )}
+
+                                  {app.medicalRecord ? (
+                                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                                      <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => setViewingAppointment(app)}
+                                        className="h-7 gap-1.5 text-xs border-primary-200 text-primary-700 hover:bg-primary-50"
+                                      >
+                                        <FileText className="size-3.5" />
+                                        Buka Catatan Pemeriksaan &amp; Resep
+                                      </Button>
+
+                                      {hasPrescriptions && (
+                                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-primary-700 bg-primary-50 px-2 py-0.5 rounded border border-primary-200">
+                                          <Pill className="size-3 text-primary-600" />
+                                          {app.medicalRecord.prescriptions.length} Obat
+                                        </span>
+                                      )}
+                                    </div>
+                                  ) : (
+                                    <p className="text-ink-muted text-[11px] italic">
+                                      Belum ada catatan rekam medis untuk appointment ini.
+                                    </p>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
                         )}
                       </div>
                     </div>
-                  )}
-                </CardHeader>
-
-                <CardContent className="p-4 space-y-4">
-                  <h3 className="text-sm font-semibold text-ink-strong">
-                    Riwayat Appointment &amp; Catatan Medis
-                  </h3>
-
-                  {selectedPatient.appointments.length === 0 ? (
-                    <div className="py-8 text-center text-xs text-ink-muted italic">
-                      Pasien ini belum memiliki riwayat janji temu.
-                    </div>
-                  ) : (
-                    <div className="space-y-3">
-                      {selectedPatient.appointments.map((app) => {
-                        const dateFormatted = new Date(app.appointmentDate).toLocaleDateString(
-                          "id-ID",
-                          {
-                            day: "numeric",
-                            month: "short",
-                            year: "numeric",
-                          },
-                        );
-                        const hasPrescriptions =
-                          app.medicalRecord?.prescriptions &&
-                          app.medicalRecord.prescriptions.length > 0;
-
-                        return (
-                          <div
-                            key={app.id}
-                            className="rounded-xl border border-line bg-paper/40 p-3.5 space-y-2 hover:border-line-strong transition-colors"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-2 text-xs font-semibold text-ink-strong">
-                                <Calendar className="size-3.5 text-primary-600" />
-                                <span>{dateFormatted}</span>
-                                <span className="text-ink-muted">·</span>
-                                <Clock className="size-3 text-ink-muted" />
-                                <span className="text-ink-muted">{app.startTime} WIB</span>
-                              </div>
-                              <Badge
-                                variant="outline"
-                                className={`text-[10px] ${
-                                  app.status === "COMPLETED"
-                                    ? "bg-success-soft text-success-ink border-success/20"
-                                    : "bg-primary-50 text-primary-700"
-                                }`}
-                              >
-                                {app.status === "COMPLETED" ? "Selesai" : app.status}
-                              </Badge>
-                            </div>
-
-                            <p className="text-xs text-ink-soft">
-                              <span className="font-medium text-ink-strong">Dokter:</span>{" "}
-                              {app.doctor.name}
-                            </p>
-
-                            {app.chiefComplaint && (
-                              <p className="text-xs text-ink-soft">
-                                <span className="font-medium text-ink-strong">Keluhan:</span>{" "}
-                                {app.chiefComplaint}
-                              </p>
-                            )}
-
-                            {/* Tombol Lihat Catatan Medis */}
-                            {app.medicalRecord ? (
-                              <div className="flex items-center gap-2 pt-1">
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={() => setViewingAppointment(app)}
-                                  className="h-7 text-xs gap-1.5 text-primary-700 hover:text-primary-800 hover:bg-primary-50 border-primary-200"
-                                >
-                                  <FileText className="size-3.5" />
-                                  Buka Catatan Pemeriksaan &amp; Resep
-                                </Button>
-
-                                {hasPrescriptions && (
-                                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-primary-700 bg-primary-50 px-2 py-1 rounded border border-primary-200">
-                                    <Pill className="size-3 text-primary-600" />
-                                    {app.medicalRecord.prescriptions.length} Obat
-                                  </span>
-                                )}
-                              </div>
-                            ) : (
-                              <p className="text-[11px] text-ink-muted italic pt-1">
-                                Belum ada catatan rekam medis untuk appointment ini.
-                              </p>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            ) : (
-              <div className="flex h-64 items-center justify-center rounded-xl border border-dashed border-line text-sm text-ink-muted">
-                Pilih pasien dari daftar untuk melihat riwayat janji temu.
+                  </div>
+                </div>
               </div>
-            )}
-          </div>
+            );
+          })}
         </div>
       )}
 
@@ -465,15 +534,14 @@ export function PatientHistoryViewer({ initialPatients, searchQuery }: Props) {
                           : "bg-amber-50 text-amber-800 border-amber-300 text-[10px]"
                       }
                     >
-                      Status Farmasi: {
-                        viewingAppointment.medicalRecord.pharmacyStatus === "DISPENSED"
-                          ? "Obat Selesai Diserahkan"
-                          : viewingAppointment.medicalRecord.pharmacyStatus === "READY"
-                          ? "Siap Diserahkan"
-                          : viewingAppointment.medicalRecord.pharmacyStatus === "PROCESSING"
-                          ? "Sedang Diracik"
-                          : "Menunggu Antrean Farmasi"
-                      }
+                      Status Farmasi:{" "}
+                      {viewingAppointment.medicalRecord.pharmacyStatus === "DISPENSED"
+                        ? "Obat Selesai Diserahkan"
+                        : viewingAppointment.medicalRecord.pharmacyStatus === "READY"
+                        ? "Siap Diserahkan"
+                        : viewingAppointment.medicalRecord.pharmacyStatus === "PROCESSING"
+                        ? "Sedang Diracik"
+                        : "Menunggu Antrean Farmasi"}
                     </Badge>
                   )}
                 </div>
