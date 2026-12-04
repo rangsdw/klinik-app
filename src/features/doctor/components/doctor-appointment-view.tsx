@@ -14,6 +14,7 @@ import {
   Play,
   Pill,
   RefreshCw,
+  History,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -91,6 +92,16 @@ export function DoctorAppointmentView({
 }: Props) {
   const router = useRouter();
   const [selectedDate, setSelectedDate] = useState(currentDate);
+  const [viewMode, setViewMode] = useState<"active" | "history">("active");
+
+  const activeAppointments = appointments.filter(
+    (a) => a.status !== "COMPLETED" && a.status !== "NO_SHOW",
+  );
+  const historyAppointments = appointments.filter(
+    (a) => a.status === "COMPLETED" || a.status === "NO_SHOW",
+  );
+  const displayedAppointments =
+    viewMode === "active" ? activeAppointments : historyAppointments;
 
   useEffect(() => {
     setSelectedDate(currentDate);
@@ -249,28 +260,67 @@ export function DoctorAppointmentView({
 
       {/* Appointment List Section */}
       <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-ink-strong">
-            Daftar Antrean &amp; Janji Temu ({appointments.length})
-          </h2>
-          <span className="text-xs text-ink-muted">
-            Format Waktu: 24 Jam · Diurutkan berdasarkan nomor antrean · Sinkron otomatis tiap 15 detik
-          </span>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-lg font-semibold text-ink-strong">
+              {viewMode === "active"
+                ? `Daftar Antrean & Janji Temu (${activeAppointments.length})`
+                : `Histori Pemeriksaan Hari Ini (${historyAppointments.length})`}
+            </h2>
+            <p className="text-xs text-ink-muted">
+              Format Waktu: 24 Jam · Diurutkan berdasarkan nomor antrean · Sinkron otomatis tiap 15 detik
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant={viewMode === "active" ? "default" : "outline"}
+              onClick={() => setViewMode("active")}
+              className={
+                viewMode === "active"
+                  ? "h-9 gap-1.5 text-xs bg-primary-700 hover:bg-primary-800 text-surface"
+                  : "h-9 gap-1.5 text-xs"
+              }
+            >
+              <UsersRound className="size-3.5" />
+              <span>Antrean Aktif ({activeAppointments.length})</span>
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={viewMode === "history" ? "default" : "outline"}
+              onClick={() => setViewMode("history")}
+              className={
+                viewMode === "history"
+                  ? "h-9 gap-1.5 text-xs bg-primary-700 hover:bg-primary-800 text-surface"
+                  : "h-9 gap-1.5 text-xs"
+              }
+            >
+              <History className="size-3.5" />
+              <span>Histori Hari Ini ({historyAppointments.length})</span>
+            </Button>
+          </div>
         </div>
 
-        {appointments.length === 0 ? (
+        {displayedAppointments.length === 0 ? (
           <Card className="border-line border-dashed bg-paper/40 py-12 text-center">
             <CardContent>
               <CalendarClock className="mx-auto size-10 text-ink-muted mb-3" />
-              <h3 className="text-base font-semibold text-ink-strong">Tidak ada janji temu</h3>
+              <h3 className="text-base font-semibold text-ink-strong">
+                {viewMode === "active" ? "Tidak ada antrean aktif" : "Belum ada histori hari ini"}
+              </h3>
               <p className="text-sm text-ink-soft max-w-sm mx-auto mt-1">
-                Belum ada jadwal konsultasi atau antrean pasien terdaftar untuk tanggal ini.
+                {viewMode === "active"
+                  ? "Semua pasien pada tanggal ini sudah selesai diperiksa atau belum ada jadwal terdaftar."
+                  : "Pasien yang sudah selesai diperiksa pada tanggal ini akan muncul di sini."}
               </p>
             </CardContent>
           </Card>
         ) : (
           <div className="grid gap-4">
-            {appointments.map((item) => {
+            {displayedAppointments.map((item) => {
               const rec = item.medicalRecord;
               const hasVitals =
                 rec?.bloodPressure ||

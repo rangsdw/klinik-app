@@ -204,15 +204,16 @@ export default async function ManageMedicinePage({
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="med-price">Harga (Rp)</Label>
+                <Label htmlFor="med-price">Harga satuan (Rp)</Label>
                 <Input
                   id="med-price"
                   required
                   name="price"
                   type="number"
                   min="0"
-                  step="0.01"
-                  defaultValue={editMode ? Number(editMode.price) : 0}
+                  step="100"
+                  placeholder="Contoh: 15000"
+                  defaultValue={editMode ? Number(editMode.price) : ""}
                 />
               </div>
 

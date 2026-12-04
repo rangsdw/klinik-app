@@ -310,6 +310,12 @@ export default async function InventoryPage({
                         <span className="text-ink-muted">Jenis :</span>
                         <span className="text-ink-strong font-medium">{m.dosageForm}</span>
                       </p>
+                      <p className="flex items-center justify-between">
+                        <span className="text-ink-muted">Harga :</span>
+                        <span className="text-primary-800 font-semibold">
+                          Rp{Number(m.price).toLocaleString("id-ID")}
+                        </span>
+                      </p>
                     </div>
                   </div>
 

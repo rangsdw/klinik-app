@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   Users,
@@ -19,6 +19,8 @@ import {
   Cake,
   UserRound,
   Hourglass,
+  Loader2,
+  X,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -99,10 +101,54 @@ export function PatientHistoryViewer({ initialPatients, searchQuery }: Props) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [query, setQuery] = useState(searchQuery);
+  const [patients, setPatients] = useState<PatientItem[]>(initialPatients);
+  const [isSearching, setIsSearching] = useState(false);
   const [expandedPatientId, setExpandedPatientId] = useState<string | null>(null);
   const [viewingAppointment, setViewingAppointment] = useState<
     PatientItem["appointments"][0] | null
   >(null);
+  const isFirstRender = useRef(true);
+
+  useEffect(() => {
+    setPatients(initialPatients);
+  }, [initialPatients]);
+
+  useEffect(() => {
+    if (isFirstRender.current) {
+      isFirstRender.current = false;
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setIsSearching(true);
+      try {
+        const res = await fetch(
+          `/api/dokter/pasien?q=${encodeURIComponent(query.trim())}`,
+          { signal: controller.signal },
+        );
+        if (res.ok) {
+          const data = (await res.json()) as { patients?: PatientItem[] };
+          if (Array.isArray(data.patients)) {
+            setPatients(data.patients);
+          }
+        }
+      } catch (err) {
+        if ((err as Error).name !== "AbortError") {
+          // Abaikan error jaringan sementara saat mengetik
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsSearching(false);
+        }
+      }
+    }, 220);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query]);
 
   function handleSearch(e: React.FormEvent) {
     e.preventDefault();
@@ -112,7 +158,7 @@ export function PatientHistoryViewer({ initialPatients, searchQuery }: Props) {
     } else {
       params.delete("q");
     }
-    router.push(`/dokter/pasien?${params.toString()}`);
+    router.replace(`/dokter/pasien${params.toString() ? `?${params.toString()}` : ""}`);
   }
 
   function togglePatient(id: string) {
@@ -129,57 +175,58 @@ export function PatientHistoryViewer({ initialPatients, searchQuery }: Props) {
         </p>
       </div>
 
-      {/* Search Bar */}
+      {/* Search Bar (AJAX Live Search) */}
       <Card className="border-line bg-surface">
         <CardContent className="p-4">
           <form onSubmit={handleSearch} className="flex gap-2">
             <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
+              {isSearching ? (
+                <Loader2 className="absolute left-3 top-1/2 size-4 -translate-y-1/2 animate-spin text-primary-700" />
+              ) : (
+                <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
+              )}
               <Input
-                placeholder="Cari nama pasien, Nomor Rekam Medis (RM), atau NIK..."
+                placeholder="Ketik nama pasien, Nomor Rekam Medis (RM), atau NIK..."
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                className="pl-9 bg-surface text-sm"
+                className="pl-9 pr-9 bg-surface text-sm"
               />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuery("");
+                    if (searchQuery) router.replace("/dokter/pasien");
+                  }}
+                  aria-label="Hapus pencarian"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink-strong"
+                >
+                  <X className="size-4" />
+                </button>
+              )}
             </div>
-            <Button type="submit" className="gap-1.5 bg-primary-700 hover:bg-primary-800 text-surface">
-              <Search className="size-4" />
-              Cari Pasien
-            </Button>
-            {searchQuery && (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  setQuery("");
-                  router.push("/dokter/pasien");
-                }}
-              >
-                Reset
-              </Button>
-            )}
           </form>
         </CardContent>
       </Card>
 
       {/* Daftar Card Pasien (Expandable ke Bawah dengan Animasi) */}
-      {initialPatients.length === 0 ? (
+      {patients.length === 0 ? (
         <Card className="border-line border-dashed bg-paper/40 py-16 text-center">
           <CardContent>
             <Users className="mx-auto size-12 text-ink-muted mb-3" />
             <h3 className="text-base font-semibold text-ink-strong">
-              {searchQuery ? "Pasien tidak ditemukan" : "Daftar Pasien Kosong"}
+              {query.trim() ? "Pasien tidak ditemukan" : "Daftar Pasien Kosong"}
             </h3>
             <p className="text-sm text-ink-soft max-w-sm mx-auto mt-1">
-              {searchQuery
-                ? `Tidak ada pasien yang cocok dengan kata kunci "${searchQuery}". Silakan coba kata kunci lain.`
+              {query.trim()
+                ? `Tidak ada pasien yang cocok dengan kata kunci "${query.trim()}". Silakan coba kata kunci lain.`
                 : "Gunakan kolom pencarian di atas untuk menemukan data pasien klinik."}
             </p>
           </CardContent>
         </Card>
       ) : (
         <div className="space-y-3">
-          {initialPatients.map((patient) => {
+          {patients.map((patient) => {
             const isExpanded = expandedPatientId === patient.id;
 
             return (
