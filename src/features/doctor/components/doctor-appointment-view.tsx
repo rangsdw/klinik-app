@@ -21,7 +21,6 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { startExaminationAction } from "../actions";
-import { EditScheduleDialog } from "./edit-schedule-dialog";
 import type { AppointmentStatus } from "@prisma/client";
 import type { SerializedMedicine } from "../queries";
 
@@ -92,7 +91,6 @@ export function DoctorAppointmentView({
 }: Props) {
   const router = useRouter();
   const [selectedDate, setSelectedDate] = useState(currentDate);
-  const [editingAppointment, setEditingAppointment] = useState<AppointmentItem | null>(null);
 
   useEffect(() => {
     setSelectedDate(currentDate);
@@ -100,12 +98,12 @@ export function DoctorAppointmentView({
 
   useEffect(() => {
     const id = window.setInterval(() => {
-      if (document.visibilityState === "visible" && !editingAppointment) {
+      if (document.visibilityState === "visible") {
         router.refresh();
       }
     }, 15_000);
     return () => window.clearInterval(id);
-  }, [router, editingAppointment]);
+  }, [router]);
 
   function handleDateChange(newDate: string) {
     setSelectedDate(newDate);
@@ -127,7 +125,7 @@ export function DoctorAppointmentView({
             }),
           );
           window.dispatchEvent(new Event("active_exam_changed"));
-        } catch {}
+        } catch { }
         toast.success(res.message);
         router.push(`/dokter/periksa/${item.id}`);
       } else {
@@ -393,20 +391,20 @@ export function DoctorAppointmentView({
                                     rec.pharmacyStatus === "DISPENSED"
                                       ? "bg-emerald-50 text-emerald-800 border-emerald-300 text-[10px]"
                                       : rec.pharmacyStatus === "READY"
-                                      ? "bg-indigo-50 text-indigo-800 border-indigo-300 text-[10px]"
-                                      : rec.pharmacyStatus === "PROCESSING"
-                                      ? "bg-blue-50 text-blue-800 border-blue-300 text-[10px]"
-                                      : "bg-amber-50 text-amber-800 border-amber-300 text-[10px]"
+                                        ? "bg-indigo-50 text-indigo-800 border-indigo-300 text-[10px]"
+                                        : rec.pharmacyStatus === "PROCESSING"
+                                          ? "bg-blue-50 text-blue-800 border-blue-300 text-[10px]"
+                                          : "bg-amber-50 text-amber-800 border-amber-300 text-[10px]"
                                   }
                                 >
                                   Farmasi: {
                                     rec.pharmacyStatus === "DISPENSED"
                                       ? "Obat Selesai Diserahkan"
                                       : rec.pharmacyStatus === "READY"
-                                      ? "Siap Diserahkan"
-                                      : rec.pharmacyStatus === "PROCESSING"
-                                      ? "Sedang Diracik"
-                                      : "Menunggu Antrean"
+                                        ? "Siap Diserahkan"
+                                        : rec.pharmacyStatus === "PROCESSING"
+                                          ? "Sedang Diracik"
+                                          : "Menunggu Antrean"
                                   }
                                 </Badge>
                               )}
@@ -425,18 +423,6 @@ export function DoctorAppointmentView({
 
                       {/* Right: Actions */}
                       <div className="flex shrink-0 flex-wrap items-center gap-2 self-end sm:self-center">
-                        {(item.status === "CONFIRMED" || item.status === "IN_PROGRESS") && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setEditingAppointment(item)}
-                            className="h-9 gap-1.5 text-xs"
-                          >
-                            <CalendarClock className="size-3.5 text-ink-muted" />
-                            Ubah Jadwal
-                          </Button>
-                        )}
-
                         {item.status === "CONFIRMED" && (
                           <Button
                             size="sm"
@@ -474,7 +460,7 @@ export function DoctorAppointmentView({
                                     }),
                                   );
                                   window.dispatchEvent(new Event("active_exam_changed"));
-                                } catch {}
+                                } catch { }
                               }}
                             >
                               <Stethoscope className="size-3.5" />
@@ -493,23 +479,6 @@ export function DoctorAppointmentView({
           </div>
         )}
       </div>
-
-      {/* Dialog Edit Jadwal */}
-      {editingAppointment && (
-        <EditScheduleDialog
-          open={!!editingAppointment}
-          onOpenChange={(open) => !open && setEditingAppointment(null)}
-          appointment={{
-            id: editingAppointment.id,
-            appointmentDate: selectedDate,
-            startTime: editingAppointment.startTime,
-            endTime: editingAppointment.endTime,
-            status: editingAppointment.status,
-            patientName: editingAppointment.patient.name,
-            queueNumber: editingAppointment.queueNumber,
-          }}
-        />
-      )}
     </div>
   );
 }
