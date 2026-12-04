@@ -62,18 +62,7 @@ export default async function InventoryPage({
   const p = await searchParams;
   const q = (p.q ?? "").trim().slice(0, 100);
 
-  const [medicines, allActiveMedicines] = await Promise.all([
-    db.medicine.findMany({
-      where: q ? { OR: [{ name: { contains: q } }, { code: { contains: q } }] } : {},
-      orderBy: { name: "asc" },
-      take: 200,
-      include: {
-        batches: {
-          where: { quantity: { gt: 0 } },
-          orderBy: { expiryDate: "asc" },
-        },
-      },
-    }),
+  const fetchActiveMedicines = () =>
     db.medicine.findMany({
       where: { isActive: true },
       orderBy: { name: "asc" },
@@ -86,8 +75,28 @@ export default async function InventoryPage({
           select: { batchNumber: true, expiryDate: true, quantity: true },
         },
       },
-    }),
-  ]);
+    });
+
+  const medicinesQuery = db.medicine.findMany({
+    where: q ? { OR: [{ name: { contains: q } }, { code: { contains: q } }] } : {},
+    orderBy: { name: "asc" },
+    take: 200,
+    include: {
+      batches: {
+        where: { quantity: { gt: 0 } },
+        orderBy: { expiryDate: "asc" },
+      },
+    },
+  });
+
+  const [medicines, allActiveMedicines] = q
+    ? await Promise.all([medicinesQuery, fetchActiveMedicines()])
+    : await medicinesQuery.then(async (list) =>
+        [
+          list,
+          list.length < 200 ? list.filter((m) => m.isActive) : await fetchActiveMedicines(),
+        ] as const,
+      );
 
   const now = parseDateOnlyUtc(jakartaTodayStr());
   const soon = new Date(now.getTime() + 30 * 86400000);

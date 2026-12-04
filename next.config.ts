@@ -12,6 +12,9 @@ const nextConfig: NextConfig = {
   experimental: {
     authInterrupts: true,
     optimizePackageImports: ["lucide-react"],
+    serverActions: {
+      bodySizeLimit: "6mb",
+    },
   },
   devIndicators: false,
   async headers() {
