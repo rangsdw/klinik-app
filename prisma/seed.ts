@@ -329,6 +329,8 @@ async function main() {
           endTime: "08:50",
           queueNumber: 1,
           status: "COMPLETED",
+          checkedInAt: new Date(),
+          calledAt: new Date(),
           chiefComplaint: "Kontrol tensi rutin, kepala agak berat.",
         },
       });
@@ -376,6 +378,8 @@ async function main() {
           endTime: "09:20",
           queueNumber: 2,
           status: "IN_PROGRESS",
+          checkedInAt: new Date(),
+          calledAt: new Date(),
           chiefComplaint: "Demam naik turun sejak kemarin, sakit kepala, nafsu makan berkurang.",
         },
       });

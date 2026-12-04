@@ -131,7 +131,11 @@ export function AppointmentRequestsPanel({
     }
   }, [rejectTarget, rejectForm]);
 
-  async function loadRescheduleSessions(doctorId: string, dateStr: string) {
+  async function loadRescheduleSessions(
+    doctorId: string,
+    dateStr: string,
+    target: StaffAppointmentRequestRow | null = rescheduleTarget,
+  ) {
     setLoadingRescheduleSessions(true);
     setRescheduleSessionError(null);
     const res = await getStaffAvailableSessionsAction(doctorId, dateStr);
@@ -144,7 +148,15 @@ export function AppointmentRequestsPanel({
     }
     const list = res.data ?? [];
     setRescheduleSessions(list);
-    setSelectedScheduleId(list.find((s) => s.quotaStatus !== "FULL")?.scheduleId ?? "");
+    const firstValid = list.find((s) => {
+      const sameAsCurrent =
+        target != null &&
+        dateStr === target.appointmentDate &&
+        (target.scheduleId === s.scheduleId ||
+          (target.startTime === s.startTime && target.endTime === s.endTime));
+      return s.quotaStatus !== "FULL" && !s.isEnded && !sameAsCurrent;
+    });
+    setSelectedScheduleId(firstValid?.scheduleId ?? "");
   }
 
   function openRescheduleDialog(row: StaffAppointmentRequestRow) {
@@ -154,7 +166,7 @@ export function AppointmentRequestsPanel({
     setRescheduleReason("");
     setRescheduleFormError(null);
     setSelectedScheduleId("");
-    void loadRescheduleSessions(row.doctorId, initialDate);
+    void loadRescheduleSessions(row.doctorId, initialDate, row);
   }
 
   const reschedulePracticeDays = useMemo(() => {
@@ -719,7 +731,7 @@ export function AppointmentRequestsPanel({
                         (rescheduleTarget.scheduleId === slot.scheduleId ||
                           (rescheduleTarget.startTime === slot.startTime &&
                             rescheduleTarget.endTime === slot.endTime));
-                      const disabled = slot.quotaStatus === "FULL" || isSameAsCurrent;
+                      const disabled = slot.quotaStatus === "FULL" || slot.isEnded || isSameAsCurrent;
                       const isSelected = selectedScheduleId === slot.scheduleId && !disabled;
 
                       return (
@@ -749,11 +761,15 @@ export function AppointmentRequestsPanel({
                               <p className="text-ink-soft text-xs">
                                 {isSameAsCurrent
                                   ? "Jadwal saat ini"
-                                  : `${slot.remaining} dari ${slot.quota} tersisa`}
+                                  : slot.isEnded
+                                    ? "Jam praktik sudah selesai"
+                                    : `${slot.remaining} dari ${slot.quota} tersisa`}
                               </p>
                             </div>
-                            <StatusBadge variant={QUOTA_BADGE_VARIANT[slot.quotaStatus]}>
-                              {slot.quotaLabel}
+                            <StatusBadge
+                              variant={slot.isEnded ? "neutral" : QUOTA_BADGE_VARIANT[slot.quotaStatus]}
+                            >
+                              {slot.isEnded ? "Sesi berakhir" : slot.quotaLabel}
                             </StatusBadge>
                           </div>
 

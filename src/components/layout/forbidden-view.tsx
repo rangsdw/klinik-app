@@ -11,11 +11,16 @@ export function ForbiddenView() {
         className="w-full max-w-md"
         icon={ShieldX}
         title="Akses ditolak"
-        description="Akun Anda tidak memiliki izin untuk membuka halaman ini. Bila menurut Anda ini keliru, hubungi admin klinik."
+        description="Akun Anda tidak memiliki izin untuk membuka halaman ini. Bila peran akun Anda baru diubah admin, klik Keluar lalu masuk kembali."
         action={
-          <Button asChild>
-            <Link href="/">Kembali ke beranda</Link>
-          </Button>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <Button asChild>
+              <Link href="/">Kembali ke beranda</Link>
+            </Button>
+            <Button asChild variant="outline">
+              <Link href="/keluar">Keluar</Link>
+            </Button>
+          </div>
         }
       />
     </main>

@@ -14,7 +14,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { QueueTicket } from "@/components/landing/queue-ticket";
 import { clinicConfig } from "@/config/clinic";
-import { auth } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/rbac";
 import { homeFor } from "@/lib/roles";
 import { getPublicDoctorSchedules } from "@/features/appointments/queries";
 import { DAY_DISPLAY_ORDER, DAY_LABEL } from "@/features/appointments/schemas";
@@ -46,10 +46,8 @@ const SERVICES = [
 ];
 
 export default async function HomePage() {
-  const [session, schedules] = await Promise.all([auth(), getPublicDoctorSchedules()]);
-  const dashboardHref = session?.user?.role
-    ? homeFor(session.user.role, session.user.staffType)
-    : null;
+  const [user, schedules] = await Promise.all([getCurrentUser(), getPublicDoctorSchedules()]);
+  const dashboardHref = user ? homeFor(user.role, user.staffType) : null;
   const orderedSchedules = [...schedules].sort((a, b) => {
     const orderDiff =
       DAY_DISPLAY_ORDER.indexOf(a.dayOfWeek as (typeof DAY_DISPLAY_ORDER)[number]) -

@@ -38,12 +38,26 @@ type Props = {
   };
 };
 
+type DoctorEditableStatus = "CONFIRMED" | "IN_PROGRESS" | "NO_SHOW" | "CANCELLED";
+
+function toEditableStatus(status: AppointmentStatus): DoctorEditableStatus {
+  if (
+    status === "CONFIRMED" ||
+    status === "IN_PROGRESS" ||
+    status === "NO_SHOW" ||
+    status === "CANCELLED"
+  ) {
+    return status;
+  }
+  return "CONFIRMED";
+}
+
 export function EditScheduleDialog({ open, onOpenChange, appointment }: Props) {
   const router = useRouter();
   const [date, setDate] = useState(appointment.appointmentDate);
   const [startTime, setStartTime] = useState(appointment.startTime);
   const [endTime, setEndTime] = useState(appointment.endTime);
-  const [status, setStatus] = useState<AppointmentStatus>(appointment.status);
+  const [status, setStatus] = useState<DoctorEditableStatus>(toEditableStatus(appointment.status));
   const [loading, setLoading] = useState(false);
 
   async function handleSave(e: React.FormEvent) {
@@ -120,17 +134,15 @@ export function EditScheduleDialog({ open, onOpenChange, appointment }: Props) {
 
           <div className="space-y-1.5">
             <Label htmlFor="status">Status Janji Temu</Label>
-            <Select value={status} onValueChange={(val) => setStatus(val as AppointmentStatus)}>
+            <Select value={status} onValueChange={(val) => setStatus(val as DoctorEditableStatus)}>
               <SelectTrigger id="status">
                 <SelectValue placeholder="Pilih status" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="PENDING">Menunggu (Pending)</SelectItem>
                 <SelectItem value="CONFIRMED">Terkonfirmasi (Confirmed)</SelectItem>
                 <SelectItem value="IN_PROGRESS">Sedang Diperiksa (In Progress)</SelectItem>
-                <SelectItem value="COMPLETED">Selesai (Completed)</SelectItem>
-                <SelectItem value="CANCELLED">Dibatalkan (Cancelled)</SelectItem>
                 <SelectItem value="NO_SHOW">Tidak Hadir (No Show)</SelectItem>
+                <SelectItem value="CANCELLED">Dibatalkan (Cancelled)</SelectItem>
               </SelectContent>
             </Select>
           </div>

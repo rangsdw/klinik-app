@@ -9,6 +9,7 @@ import {
   cancelPatientAppointment,
   DuplicateAppointmentError,
   InvalidAppointmentStateError,
+  InvalidBookingDateError,
   PatientNotOwnedError,
   QuotaFullError,
   rejectAppointmentByStaff,
@@ -102,6 +103,7 @@ describe("booking janji & kuota (database)", () => {
             chiefComplaint: "Konsultasi paralel kuota terakhir",
           },
           today,
+          "07:30",
         ),
       ),
     );
@@ -135,6 +137,7 @@ describe("booking janji & kuota (database)", () => {
         chiefComplaint: "Demam tinggi",
       },
       today,
+      "07:30",
     );
 
     expect(created.status).toBe("PENDING");
@@ -156,6 +159,7 @@ describe("booking janji & kuota (database)", () => {
           chiefComplaint: "Daftar ulang kedua",
         },
         today,
+        "07:30",
       ),
     ).rejects.toBeInstanceOf(DuplicateAppointmentError);
   });
@@ -182,6 +186,7 @@ describe("booking janji & kuota (database)", () => {
         chiefComplaint: "Batuk pilek anak",
       },
       today,
+      "07:30",
     );
     expect(appChild.patientId).toBe(childA.id);
 
@@ -197,6 +202,7 @@ describe("booking janji & kuota (database)", () => {
           chiefComplaint: "Coba akses akun lain",
         },
         today,
+        "07:30",
       ),
     ).rejects.toBeInstanceOf(PatientNotOwnedError);
   });
@@ -216,9 +222,10 @@ describe("booking janji & kuota (database)", () => {
         chiefComplaint: "Keluhan pertama",
       },
       today,
+      "07:30",
     );
 
-    let slots = await getAvailableSessionsForDate(doctor.id, today);
+    let slots = await getAvailableSessionsForDate(doctor.id, today, today, "07:30");
     expect(slots[0]?.remaining).toBe(0);
     expect(slots[0]?.quotaStatus).toBe("FULL");
 
@@ -238,7 +245,7 @@ describe("booking janji & kuota (database)", () => {
     });
     expect(histories.map((h) => h.status)).toEqual(["PENDING", "CANCELLED"]);
 
-    slots = await getAvailableSessionsForDate(doctor.id, today);
+    slots = await getAvailableSessionsForDate(doctor.id, today, today, "07:30");
     expect(slots[0]?.remaining).toBe(1);
     expect(slots[0]?.quotaStatus).toBe("ALMOST_FULL");
 
@@ -253,6 +260,7 @@ describe("booking janji & kuota (database)", () => {
         chiefComplaint: "Mengisi slot kosong",
       },
       today,
+      "07:30",
     );
     expect(appB.status).toBe("PENDING");
   });
@@ -292,6 +300,7 @@ describe("booking janji & kuota (database)", () => {
             chiefComplaint: "Keluhan antrean paralel",
           },
           today,
+          "07:30",
         ),
       ),
     );
@@ -305,12 +314,13 @@ describe("booking janji & kuota (database)", () => {
         chiefComplaint: "Dokter berbeda",
       },
       today,
+      "07:30",
     );
 
     const approvedDoc1 = await Promise.all(
-      appsDoc1.map((app) => approveAppointmentByStaff(staff.id, app.id)),
+      appsDoc1.map((app) => approveAppointmentByStaff(staff.id, app.id, today)),
     );
-    const approvedDoc2 = await approveAppointmentByStaff(staff.id, appDoc2.id);
+    const approvedDoc2 = await approveAppointmentByStaff(staff.id, appDoc2.id, today);
 
     expect(approvedDoc1.map((r) => r.queueNumber).sort((a, b) => a - b)).toEqual([1, 2, 3]);
     expect(approvedDoc2.queueNumber).toBe(1);
@@ -358,11 +368,12 @@ describe("booking janji & kuota (database)", () => {
         chiefComplaint: "Cek balapan approve vs reject",
       },
       today,
+      "07:30",
     );
 
     // Dua staf memproses janji yang sama bersamaan -> tepat 1 berhasil, 1 ditolak
     const race = await Promise.allSettled([
-      approveAppointmentByStaff(staff1.id, pendingApp.id),
+      approveAppointmentByStaff(staff1.id, pendingApp.id, today),
       rejectAppointmentByStaff(staff2.id, {
         appointmentId: pendingApp.id,
         reason: "Dokter berhalangan hadir mendadak",
@@ -386,6 +397,7 @@ describe("booking janji & kuota (database)", () => {
         chiefComplaint: "Akan ditolak staf",
       },
       today,
+      "07:30",
     );
 
     await rejectAppointmentByStaff(staff1.id, {
@@ -407,7 +419,7 @@ describe("booking janji & kuota (database)", () => {
     expect(histories[1]?.changedByUserId).toBe(staff1.id);
 
     // Kuota 1 kembali tersedia setelah REJECTED
-    const slots = await getAvailableSessionsForDate(docReject.id, today);
+    const slots = await getAvailableSessionsForDate(docReject.id, today, today, "07:30");
     expect(slots[0]?.remaining).toBe(1);
     expect(slots[0]?.quotaStatus).toBe("ALMOST_FULL");
 
@@ -421,6 +433,7 @@ describe("booking janji & kuota (database)", () => {
         chiefComplaint: "Booking ulang setelah slot kembali",
       },
       today,
+      "07:30",
     );
     expect(rebooked.status).toBe("PENDING");
   });
@@ -465,10 +478,17 @@ describe("booking janji & kuota (database)", () => {
         chiefComplaint: "Kontrol rutin awal",
       },
       today,
+      "07:30",
     );
 
-    const approved = await approveAppointmentByStaff(staff.id, appA.id);
+    const approved = await approveAppointmentByStaff(staff.id, appA.id, today);
     expect(approved.queueNumber).toBe(1);
+
+    // Simulasikan sudah check-in & dipanggil, lalu di-reschedule -> harus reset checkedInAt & calledAt
+    await db.appointment.update({
+      where: { id: appA.id },
+      data: { checkedInAt: new Date(), checkedInByUserId: staff.id, calledAt: new Date() },
+    });
 
     // Reschedule janji CONFIRMED ke tanggal & sesi berikutnya
     const rescheduled = await rescheduleAppointmentByStaff(
@@ -480,6 +500,7 @@ describe("booking janji & kuota (database)", () => {
         reason: "Dokter ada kegiatan dinas pagi",
       },
       today,
+      "07:30",
     );
     expect(rescheduled.status).toBe("CONFIRMED");
     expect(rescheduled.queueNumber).toBe(1);
@@ -487,6 +508,9 @@ describe("booking janji & kuota (database)", () => {
 
     const updated = await db.appointment.findUniqueOrThrow({ where: { id: appA.id } });
     expect(updated.scheduleId).toBe(slotNext.id);
+    expect(updated.checkedInAt).toBeNull();
+    expect(updated.checkedInByUserId).toBeNull();
+    expect(updated.calledAt).toBeNull();
     expect(updated.rescheduledAt).not.toBeNull();
     expect(updated.rescheduleNote).toBe("Dokter ada kegiatan dinas pagi");
 
@@ -501,8 +525,8 @@ describe("booking janji & kuota (database)", () => {
     expect(histories[2]?.changedByUserId).toBe(staff.id);
 
     // Kuota tanggal lama kembali tersedia, sementara kuota tanggal baru sudah terpakai
-    const todaySlots = await getAvailableSessionsForDate(doctor.id, today);
-    const nextSlots = await getAvailableSessionsForDate(doctor.id, nextDate);
+    const todaySlots = await getAvailableSessionsForDate(doctor.id, today, today, "07:30");
+    const nextSlots = await getAvailableSessionsForDate(doctor.id, nextDate, today, "07:30");
     expect(todaySlots[0]?.remaining).toBe(1);
     expect(nextSlots[0]?.remaining).toBe(0);
 
@@ -517,6 +541,7 @@ describe("booking janji & kuota (database)", () => {
         chiefComplaint: "Pasien kedua di hari awal",
       },
       today,
+      "07:30",
     );
     await expect(
       rescheduleAppointmentByStaff(
@@ -528,6 +553,7 @@ describe("booking janji & kuota (database)", () => {
           reason: "Pindah ke hari penuh",
         },
         today,
+        "07:30",
       ),
     ).rejects.toBeInstanceOf(QuotaFullError);
 
@@ -546,7 +572,69 @@ describe("booking janji & kuota (database)", () => {
           reason: "Mencoba reschedule setelah ditolak",
         },
         today,
+        "07:30",
       ),
     ).rejects.toBeInstanceOf(InvalidAppointmentStateError);
+  });
+
+  it("menolak booking/reschedule sesi hari ini yang sudah berakhir, approve tanggal lampau, dan batal pada status CONFIRMED", async () => {
+    const { doctor, schedule } = await createDoctorAndSchedule(today, 5);
+    const staffHash = await bcrypt.hash("rahasia123", 4);
+    const staff = await db.user.create({
+      data: {
+        name: "Staf Audit",
+        email: "staf-audit-waktu@contoh.test",
+        phone: "081600000111",
+        passwordHash: staffHash,
+        role: "STAFF",
+        staffType: "REGISTRATION",
+        isActive: true,
+      },
+    });
+    const acc = await newPatientAccount();
+
+    // Sesi 08:00-11:00 saat jam 11:30 WIB -> ditolak booking
+    const lateSlots = await getAvailableSessionsForDate(doctor.id, today, today, "11:30");
+    expect(lateSlots[0]?.isEnded).toBe(true);
+
+    await expect(
+      bookAppointmentForPatient(
+        acc.user.id,
+        {
+          patientId: acc.patient.id,
+          doctorId: doctor.id,
+          scheduleId: schedule.id,
+          appointmentDate: today,
+          chiefComplaint: "Booking saat sesi sudah selesai",
+        },
+        today,
+        "11:30",
+      ),
+    ).rejects.toBeInstanceOf(InvalidBookingDateError);
+
+    // Booking normal pada pagi hari
+    const app = await bookAppointmentForPatient(
+      acc.user.id,
+      {
+        patientId: acc.patient.id,
+        doctorId: doctor.id,
+        scheduleId: schedule.id,
+        appointmentDate: today,
+        chiefComplaint: "Booking pagi normal",
+      },
+      today,
+      "07:30",
+    );
+
+    // Approve ketika hari sudah berganti -> tanggal lampau ditolak
+    await expect(
+      approveAppointmentByStaff(staff.id, app.id, "2026-11-21"),
+    ).rejects.toBeInstanceOf(InvalidAppointmentStateError);
+
+    // Approve normal hari ini -> status menjadi CONFIRMED, pembatalan oleh pasien ditolak
+    await approveAppointmentByStaff(staff.id, app.id, today);
+    await expect(cancelPatientAppointment(acc.user.id, app.id)).rejects.toBeInstanceOf(
+      InvalidAppointmentStateError,
+    );
   });
 });

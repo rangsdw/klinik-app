@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Brand } from "@/components/layout/brand";
 
-type Props = { role: RoleName; staffType: StaffTypeName | null; clinicName: string };
+type Props = { userId: string; role: RoleName; staffType: StaffTypeName | null; clinicName: string };
 
 function isActive(pathname: string, href: string, all: string[]) {
   if (pathname === href) return true;
@@ -22,6 +22,7 @@ function isActive(pathname: string, href: string, all: string[]) {
 }
 
 function NavList({
+  userId,
   role,
   staffType,
   collapsed,
@@ -33,16 +34,40 @@ function NavList({
 
   const [activeExam, setActiveExam] = useState<{
     id: string;
+    doctorId?: string;
     patientName: string;
     queueNumber: number | null;
   } | null>(null);
 
   useEffect(() => {
     function readExam() {
+      if (role !== "DOCTOR") {
+        setActiveExam(null);
+        return;
+      }
       try {
         const raw = localStorage.getItem("active_exam");
-        if (raw) setActiveExam(JSON.parse(raw));
-        else setActiveExam(null);
+        if (!raw) {
+          setActiveExam(null);
+          return;
+        }
+        const parsed = JSON.parse(raw) as {
+          id?: string;
+          doctorId?: string;
+          patientName?: string;
+          queueNumber?: number | null;
+        };
+        if (parsed?.id && parsed?.patientName && parsed?.doctorId === userId) {
+          setActiveExam({
+            id: parsed.id,
+            doctorId: parsed.doctorId,
+            patientName: parsed.patientName,
+            queueNumber: parsed.queueNumber ?? null,
+          });
+        } else {
+          localStorage.removeItem("active_exam");
+          setActiveExam(null);
+        }
       } catch {
         setActiveExam(null);
       }
@@ -50,7 +75,7 @@ function NavList({
     readExam();
     window.addEventListener("active_exam_changed", readExam);
     return () => window.removeEventListener("active_exam_changed", readExam);
-  }, []);
+  }, [role, userId]);
 
   return (
     <nav aria-label="Menu utama">
@@ -122,7 +147,7 @@ function NavList({
 const STORAGE_KEY = "klinik.sidebar.collapsed";
 
 /** Sidebar desktop (bisa diciutkan). Menu dari config/navigation.ts sesuai role & staffType. */
-export function AppSidebar({ role, staffType, clinicName }: Props) {
+export function AppSidebar({ userId, role, staffType, clinicName }: Props) {
   const [collapsed, setCollapsed] = useState(false);
 
   useEffect(() => {
@@ -170,14 +195,14 @@ export function AppSidebar({ role, staffType, clinicName }: Props) {
         </Button>
       </div>
       <div className="flex-1 overflow-y-auto p-3">
-        <NavList role={role} staffType={staffType} collapsed={collapsed} />
+        <NavList userId={userId} role={role} staffType={staffType} collapsed={collapsed} />
       </div>
     </aside>
   );
 }
 
 /** Drawer menu untuk mobile/tablet. */
-export function MobileNav({ role, staffType, clinicName }: Props) {
+export function MobileNav({ userId, role, staffType, clinicName }: Props) {
   const [open, setOpen] = useState(false);
   return (
     <Sheet open={open} onOpenChange={setOpen}>
@@ -195,7 +220,7 @@ export function MobileNav({ role, staffType, clinicName }: Props) {
           </SheetTitle>
         </SheetHeader>
         <div className="p-3">
-          <NavList role={role} staffType={staffType} onNavigate={() => setOpen(false)} />
+          <NavList userId={userId} role={role} staffType={staffType} onNavigate={() => setOpen(false)} />
         </div>
       </SheetContent>
     </Sheet>

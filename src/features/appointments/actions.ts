@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { notFound } from "next/navigation";
+import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { requireRole, requireStaffType } from "@/lib/rbac";
 import { firstErrors, type ActionResult } from "@/lib/action-result";
@@ -625,6 +626,12 @@ export async function registerWalkInAction(
       error instanceof InvalidAppointmentStateError
     ) {
       return { ok: false, message: error.message };
+    }
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      return {
+        ok: false,
+        message: "NIK tersebut sudah terdaftar pada pasien lain. Gunakan pencarian pasien lama.",
+      };
     }
     throw error;
   }

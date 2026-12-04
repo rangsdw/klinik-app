@@ -43,9 +43,11 @@ export type PrescriptionRow = {
 };
 
 type Props = {
+  doctorId: string;
   defaultTab?: "soap" | "prescription";
   appointment: {
     id: string;
+    status?: string;
     queueNumber: number | null;
     startTime: string;
     endTime: string;
@@ -91,10 +93,10 @@ type Props = {
     medicalRecord?: {
       id?: string;
       pharmacyStatus?: "WAITING" | "PROCESSING" | "READY" | "DISPENSED" | null;
+      payment?: { id: string; paidAt?: Date } | null;
       pharmacyReceivedAt?: Date | null;
       pharmacyReadyAt?: Date | null;
       pharmacyDispensedAt?: Date | null;
-      payment?: { id: string; paidAt: Date } | null;
       subjective: string | null;
       objective: string | null;
       assessment: string | null;
@@ -131,6 +133,7 @@ const COMMON_NOTES = [
 ];
 
 export function ExaminationForm({
+  doctorId,
   defaultTab = "soap",
   appointment,
   availableMedicines,
@@ -173,9 +176,18 @@ export function ExaminationForm({
   const [showPastHistory, setShowPastHistory] = useState(false);
 
   const pharmacyStatus = rec?.pharmacyStatus;
-  const isPaymentLocked = Boolean(rec?.payment);
-  const isPharmacyLocked = Boolean(pharmacyStatus && pharmacyStatus !== "WAITING") || isPaymentLocked;
+  const isPharmacyLocked = Boolean(pharmacyStatus && pharmacyStatus !== "WAITING");
+  const isPaidLocked = Boolean(rec?.payment);
+  const isLocked = isPharmacyLocked || isPaidLocked;
+  const isCompletedVisit = appointment.status === "COMPLETED";
   const pastAppointments = appointment.patient.appointments || [];
+
+  function clearActiveExam() {
+    try {
+      localStorage.removeItem("active_exam");
+      window.dispatchEvent(new Event("active_exam_changed"));
+    } catch { }
+  }
 
   const patientAllergies = (appointment.patient.allergies || "").toLowerCase();
   function checkAllergyRisk(medName: string) {
@@ -191,19 +203,31 @@ export function ExaminationForm({
   // Set active exam in localStorage for sidebar indication and restore draft
   useEffect(() => {
     try {
-      localStorage.setItem(
-        "active_exam",
-        JSON.stringify({
-          id: appointment.id,
-          patientName: appointment.patient.name,
-          queueNumber: appointment.queueNumber,
-        }),
-      );
-      window.dispatchEvent(new Event("active_exam_changed"));
+      if (isCompletedVisit || isLocked) {
+        const raw = localStorage.getItem("active_exam");
+        if (raw) {
+          const parsed = JSON.parse(raw) as { id?: string };
+          if (parsed?.id === appointment.id) {
+            localStorage.removeItem("active_exam");
+            window.dispatchEvent(new Event("active_exam_changed"));
+          }
+        }
+      } else {
+        localStorage.setItem(
+          "active_exam",
+          JSON.stringify({
+            id: appointment.id,
+            doctorId,
+            patientName: appointment.patient.name,
+            queueNumber: appointment.queueNumber,
+          }),
+        );
+        window.dispatchEvent(new Event("active_exam_changed"));
+      }
     } catch { }
 
     try {
-      if (isPharmacyLocked) {
+      if (isLocked) {
         localStorage.removeItem(`draft_exam_${appointment.id}`);
       } else {
         const savedDraft = localStorage.getItem(`draft_exam_${appointment.id}`);
@@ -222,11 +246,11 @@ export function ExaminationForm({
         }
       }
     } catch { }
-  }, [appointment.id, appointment.patient.name, appointment.queueNumber, isPharmacyLocked]);
+  }, [appointment.id, appointment.patient.name, appointment.queueNumber, doctorId, isCompletedVisit, isLocked]);
 
-  // Autosave draft whenever fields change (abaikan bila resep sudah dikunci farmasi)
+  // Autosave draft whenever fields change (abaikan bila resep sudah dikunci)
   useEffect(() => {
-    if (isPharmacyLocked) return;
+    if (isLocked) return;
     try {
       const draftData = {
         subjective,
@@ -243,7 +267,7 @@ export function ExaminationForm({
     } catch { }
   }, [
     appointment.id,
-    isPharmacyLocked,
+    isLocked,
     subjective,
     objective,
     assessment,
@@ -269,8 +293,12 @@ export function ExaminationForm({
   });
 
   function handleAddMedicine(med: SerializedMedicine) {
-    if (isPharmacyLocked) {
-      toast.error("Resep telah diproses farmasi dan terkunci.");
+    if (isLocked) {
+      toast.error(
+        isPaidLocked
+          ? "Tagihan kunjungan ini sudah dibayar dan rekam medis terkunci."
+          : "Resep telah diproses farmasi dan terkunci.",
+      );
       return;
     }
     if (med.stock <= 0) {
@@ -300,7 +328,7 @@ export function ExaminationForm({
   }
 
   function removePrescriptionRow(index: number) {
-    if (isPharmacyLocked) return;
+    if (isLocked) return;
     setPrescriptions((prev) => prev.filter((_, i) => i !== index));
   }
 
@@ -309,7 +337,7 @@ export function ExaminationForm({
     field: K,
     value: PrescriptionRow[K],
   ) {
-    if (isPharmacyLocked) return;
+    if (isLocked) return;
     setPrescriptions((prev) => {
       const copy = [...prev];
       copy[index] = { ...copy[index], [field]: value };
@@ -319,8 +347,12 @@ export function ExaminationForm({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (isPharmacyLocked) {
-      toast.error("Resep sedang diproses/telah diserahkan farmasi dan tidak dapat diubah.");
+    if (isLocked) {
+      toast.error(
+        isPaidLocked
+          ? "Tagihan kunjungan ini sudah dibayar di Kasir. Rekam medis dan resep tidak dapat diubah."
+          : "Resep sedang diproses/telah diserahkan farmasi dan tidak dapat diubah.",
+      );
       return;
     }
 
@@ -390,7 +422,7 @@ export function ExaminationForm({
       {/* Top Navigation */}
       <div className="flex items-center justify-between border-b border-line pb-4">
         <Button variant="ghost" size="sm" asChild className="gap-2 text-ink-soft hover:text-ink-strong">
-          <Link href="/dokter">
+          <Link href="/dokter" onClick={clearActiveExam}>
             <ArrowLeft className="size-4" />
             <span>Kembali ke Daftar Antrean</span>
           </Link>
@@ -420,19 +452,19 @@ export function ExaminationForm({
         </div>
       </div>
 
-      {/* Pharmacy / Payment Lock Warning Banner */}
-      {isPharmacyLocked && (
+      {/* Lock Warning Banner */}
+      {isLocked && (
         <div className="rounded-xl border border-blue-200 bg-blue-50/80 p-4 text-xs text-blue-900 flex items-start gap-3">
           <PackageCheck className="size-5 text-blue-700 shrink-0 mt-0.5" />
           <div className="space-y-1">
             <h4 className="font-bold text-blue-900">
-              {isPaymentLocked
-                ? "TAGIHAN KUNJUNGAN SUDAH LUNAS DI KASIR"
+              {isPaidLocked
+                ? "KUNJUNGAN SUDAH DIBAYAR LUNAS DI KASIR"
                 : `STATUS RESEP DI FARMASI: ${pharmacyStatus === "PROCESSING" ? "SEDANG DIRACIK" : pharmacyStatus === "READY" ? "SIAP DISERAHKAN" : "OBAT SELESAI DISERAHKAN"}`}
             </h4>
             <p>
-              {isPaymentLocked
-                ? "Pembayaran untuk kunjungan ini telah dicatat oleh kasir. Catatan rekam medis dan e-resep dikunci untuk menjaga konsistensi tagihan dan kuitansi."
+              {isPaidLocked
+                ? "Tagihan untuk kunjungan ini telah dilunasi di Kasir. Catatan rekam medis dan e-resep dikunci permanen agar tagihan dan kuitansi tetap konsisten."
                 : "Resep ini sedang diproses atau telah diserahkan oleh staf farmasi. Pengubahan resep dan catatan rekam medis dikunci untuk mencegah inkonsistensi stok dan etiket obat."}
             </p>
           </div>
@@ -868,7 +900,7 @@ export function ExaminationForm({
                               type="button"
                               size="sm"
                               variant={isAdded ? "secondary" : "outline"}
-                              disabled={isOutOfStock || isPharmacyLocked}
+                              disabled={isOutOfStock || isLocked}
                               onClick={() => handleAddMedicine(med)}
                               className="h-8 text-xs shrink-0 gap-1"
                             >
@@ -942,7 +974,7 @@ export function ExaminationForm({
                                 <div className="flex items-center border border-line rounded-lg bg-paper">
                                   <button
                                     type="button"
-                                    disabled={isPharmacyLocked}
+                                    disabled={isLocked}
                                     onClick={() => {
                                       if (row.quantity > 1) {
                                         updatePrescriptionRow(idx, "quantity", row.quantity - 1);
@@ -958,13 +990,13 @@ export function ExaminationForm({
                                   <input
                                     type="number"
                                     min="1"
-                                    max={selectedMed?.stock || 999}
+                                    max={selectedMed ? selectedMed.stock : 0}
                                     value={row.quantity}
-                                    disabled={isPharmacyLocked}
+                                    disabled={isLocked}
                                     onChange={(e) => {
-                                      const maxStock = selectedMed?.stock || 999;
+                                      const maxStock = selectedMed ? selectedMed.stock : 0;
                                       const raw = parseInt(e.target.value, 10) || 1;
-                                      const val = Math.max(1, Math.min(raw, maxStock));
+                                      const val = Math.max(1, Math.min(raw, Math.max(1, maxStock)));
                                       if (raw > maxStock) {
                                         toast.warning(`Jumlah dibatasi sesuai stok inventaris (${maxStock} ${selectedMed?.unit}).`);
                                       }
@@ -974,7 +1006,7 @@ export function ExaminationForm({
                                   />
                                   <button
                                     type="button"
-                                    disabled={isPharmacyLocked || (selectedMed ? row.quantity >= selectedMed.stock : false)}
+                                    disabled={isLocked || (selectedMed ? row.quantity >= selectedMed.stock : false)}
                                     onClick={() => {
                                       if (selectedMed && row.quantity >= selectedMed.stock) {
                                         toast.warning(`Jumlah telah mencapai batas stok inventaris (${selectedMed.stock} ${selectedMed.unit}).`);
@@ -993,7 +1025,7 @@ export function ExaminationForm({
                                   type="button"
                                   variant="ghost"
                                   size="icon"
-                                  disabled={isPharmacyLocked}
+                                  disabled={isLocked}
                                   onClick={() => removePrescriptionRow(idx)}
                                   className="h-8 w-8 text-danger hover:bg-danger-soft hover:text-danger disabled:opacity-50"
                                   title="Hapus Obat"
@@ -1101,16 +1133,20 @@ export function ExaminationForm({
 
             <div className="flex items-center gap-3 justify-end">
               <Button variant="outline" type="button" asChild disabled={loading}>
-                <Link href="/dokter">Batal</Link>
+                <Link href="/dokter" onClick={clearActiveExam}>
+                  Batal
+                </Link>
               </Button>
               <Button
                 type="submit"
-                disabled={loading || isPharmacyLocked}
+                disabled={loading || isLocked}
                 className="gap-2 bg-primary-700 hover:bg-primary-800 text-surface disabled:opacity-50"
               >
                 <ClipboardCheck className="size-4" />
                 <span>
-                  {isPharmacyLocked
+                  {isPaidLocked
+                    ? "Terkunci (Sudah Dibayar)"
+                    : isPharmacyLocked
                     ? "Terkunci oleh Farmasi"
                     : loading
                     ? "Menyimpan Data..."

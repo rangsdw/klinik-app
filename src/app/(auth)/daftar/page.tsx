@@ -1,11 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { RegisterForm } from "@/features/auth/components/register-form";
 import { clinicConfig } from "@/config/clinic";
+import { getCurrentUser } from "@/lib/rbac";
+import { homeFor } from "@/lib/roles";
 
 export const metadata: Metadata = { title: "Daftar pasien" };
 
-export default function RegisterPage() {
+export default async function RegisterPage() {
+  const user = await getCurrentUser();
+  if (user) {
+    redirect(homeFor(user.role, user.staffType));
+  }
   return (
     <div className="space-y-8">
       <div className="space-y-2">

@@ -149,6 +149,7 @@ describe("check-in oleh staf (database)", () => {
         chiefComplaint: "Keluhan hari ini",
       },
       today,
+      "07:30",
     );
 
     await expect(
@@ -156,7 +157,7 @@ describe("check-in oleh staf (database)", () => {
     ).rejects.toThrow("Janji belum disetujui.");
 
     // 2. Setujui -> check-in berhasil & tulis riwayat
-    await approveAppointmentByStaff(staff1.id, pendingApp.id);
+    await approveAppointmentByStaff(staff1.id, pendingApp.id, today);
     const ci = await performAppointmentCheckIn(
       staff1.id,
       { appointmentId: pendingApp.id, method: "QR" },
@@ -189,8 +190,9 @@ describe("check-in oleh staf (database)", () => {
         chiefComplaint: "Janji besok",
       },
       today,
+      "07:30",
     );
-    await approveAppointmentByStaff(staff1.id, tomorrowApp.id);
+    await approveAppointmentByStaff(staff1.id, tomorrowApp.id, today);
     await expect(
       performAppointmentCheckIn(
         staff1.id,
@@ -211,6 +213,7 @@ describe("check-in oleh staf (database)", () => {
         chiefComplaint: "Akan ditolak",
       },
       today,
+      "07:30",
     );
     await rejectAppointmentByStaff(staff1.id, {
       appointmentId: rejectedApp.id,
@@ -241,6 +244,7 @@ describe("check-in oleh staf (database)", () => {
           chiefComplaint: "Poli A",
         },
         today,
+        "07:30",
       ),
       bookAppointmentForPatient(
         acc.user.id,
@@ -252,12 +256,13 @@ describe("check-in oleh staf (database)", () => {
           chiefComplaint: "Poli B",
         },
         today,
+        "07:30",
       ),
     ]);
 
     await Promise.all([
-      approveAppointmentByStaff(staff1.id, app1.id),
-      approveAppointmentByStaff(staff1.id, app2.id),
+      approveAppointmentByStaff(staff1.id, app1.id, today),
+      approveAppointmentByStaff(staff1.id, app2.id, today),
     ]);
 
     // Pasien memiliki 2 janji CONFIRMED hari ini -> keduanya muncul
@@ -277,5 +282,28 @@ describe("check-in oleh staf (database)", () => {
       where: { appointmentId: app1.id, notes: { contains: "Check-in berhasil" } },
     });
     expect(histories).toHaveLength(1);
+  });
+
+  it("lookupPatientCheckInToday menganggap IN_PROGRESS tanpa checkedInAt sebagai sudah masuk pemeriksaan", async () => {
+    const acc = await newPatientAccount();
+    const { staff1, doctor, schedule } = await createStaffAndDoctor(today);
+    const app = await bookAppointmentForPatient(
+      acc.user.id,
+      {
+        patientId: acc.patient.id,
+        doctorId: doctor.id,
+        scheduleId: schedule.id,
+        appointmentDate: today,
+        chiefComplaint: "Langsung dipanggil dokter",
+      },
+      today,
+      "07:30",
+    );
+    await approveAppointmentByStaff(staff1.id, app.id, today);
+    await db.appointment.update({ where: { id: app.id }, data: { status: "IN_PROGRESS" } });
+
+    const lookup = await lookupPatientCheckInToday(acc.patient.id, "MANUAL", today);
+    expect(lookup?.eligibleConfirmed).toHaveLength(0);
+    expect(lookup?.alreadyCheckedIn).toHaveLength(1);
   });
 });

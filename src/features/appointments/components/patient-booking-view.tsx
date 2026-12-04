@@ -94,7 +94,9 @@ export function PatientBookingView({
   const [loadingSessions, setLoadingSessions] = useState(false);
   const [sessionError, setSessionError] = useState<string | null>(null);
   const [selectedScheduleId, setSelectedScheduleId] = useState<string>(() => {
-    const firstAvailable = initialSessions.find((s) => s.quotaStatus !== "FULL");
+    const firstAvailable = initialSessions.find(
+      (s) => s.quotaStatus !== "FULL" && !s.isEnded,
+    );
     return firstAvailable?.scheduleId ?? "";
   });
   const [chiefComplaint, setChiefComplaint] = useState("");
@@ -137,16 +139,20 @@ export function PatientBookingView({
     const list = res.data ?? [];
     setSessions(list);
     setSelectedScheduleId((prev) => {
-      const stillAvailable = list.find((s) => s.scheduleId === prev && s.quotaStatus !== "FULL");
+      const stillAvailable = list.find(
+        (s) => s.scheduleId === prev && s.quotaStatus !== "FULL" && !s.isEnded,
+      );
       if (stillAvailable) return stillAvailable.scheduleId;
-      return list.find((s) => s.quotaStatus !== "FULL")?.scheduleId ?? "";
+      return list.find((s) => s.quotaStatus !== "FULL" && !s.isEnded)?.scheduleId ?? "";
     });
   }
 
   useEffect(() => {
-    // Sinkronkan daftar sesi awal bila props diperbarui setelah mutasi.
-    setSessions(initialSessions);
-  }, [initialSessions]);
+    // Sinkronkan daftar sesi awal bila pilihan masih di dokter & tanggal awal.
+    if (doctorId === initialDoctorId && appointmentDate === initialDate) {
+      setSessions(initialSessions);
+    }
+  }, [initialSessions, doctorId, appointmentDate, initialDoctorId, initialDate]);
 
   function handleDoctorChange(nextDoctorId: string) {
     setDoctorId(nextDoctorId);
@@ -356,7 +362,8 @@ export function PatientBookingView({
                     >
                       {sessions.map((slot) => {
                         const isFull = slot.quotaStatus === "FULL";
-                        const isSelected = selectedScheduleId === slot.scheduleId && !isFull;
+                        const isDisabled = isFull || slot.isEnded;
+                        const isSelected = selectedScheduleId === slot.scheduleId && !isDisabled;
 
                         return (
                           <button
@@ -364,13 +371,13 @@ export function PatientBookingView({
                             type="button"
                             role="radio"
                             aria-checked={isSelected}
-                            disabled={isFull}
+                            disabled={isDisabled}
                             onClick={() => {
                               setSelectedScheduleId(slot.scheduleId);
                               setFormError(null);
                             }}
                             className={
-                              isFull
+                              isDisabled
                                 ? "border-line bg-paper text-ink-muted flex min-h-24 cursor-not-allowed flex-col justify-between rounded-xl border p-4 text-left opacity-70"
                                 : isSelected
                                   ? "border-primary-700 bg-primary-50/60 ring-primary-700 flex min-h-24 flex-col justify-between rounded-xl border-2 p-4 text-left ring-1 transition-colors focus-visible:outline-none focus-visible:ring-2"
@@ -384,11 +391,17 @@ export function PatientBookingView({
                                   {slot.startTime} – {slot.endTime} WIB
                                 </p>
                                 <p className="text-ink-soft mt-1 text-xs font-medium">
-                                  {slot.remaining} dari {slot.quota} tersisa
+                                  {slot.isEnded
+                                    ? "Jam praktik hari ini sudah selesai"
+                                    : `${slot.remaining} dari ${slot.quota} tersisa`}
                                 </p>
                               </div>
-                              <StatusBadge variant={QUOTA_BADGE_VARIANT[slot.quotaStatus]}>
-                                {slot.quotaLabel}
+                              <StatusBadge
+                                variant={
+                                  slot.isEnded ? "neutral" : QUOTA_BADGE_VARIANT[slot.quotaStatus]
+                                }
+                              >
+                                {slot.isEnded ? "Sesi berakhir" : slot.quotaLabel}
                               </StatusBadge>
                             </div>
 

@@ -1,11 +1,32 @@
 import { z } from "zod";
 
-export const updateScheduleSchema = z.object({
-  appointmentDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Format tanggal harus YYYY-MM-DD"),
-  startTime: z.string().regex(/^\d{2}:\d{2}$/, "Format jam harus HH:mm"),
-  endTime: z.string().regex(/^\d{2}:\d{2}$/, "Format jam harus HH:mm"),
-  status: z.enum(["PENDING", "CONFIRMED", "IN_PROGRESS", "COMPLETED", "CANCELLED", "NO_SHOW", "REJECTED"]),
-});
+export function isValidCalendarDate(val: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(val)) return false;
+  const parsed = new Date(`${val}T00:00:00.000Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === val;
+}
+
+export const doctorAllowedStatusSchema = z.enum([
+  "CONFIRMED",
+  "IN_PROGRESS",
+  "NO_SHOW",
+  "CANCELLED",
+]);
+
+export const updateScheduleSchema = z
+  .object({
+    appointmentDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "Format tanggal harus YYYY-MM-DD")
+      .refine(isValidCalendarDate, "Tanggal janji temu tidak valid"),
+    startTime: z.string().regex(/^\d{2}:\d{2}$/, "Format jam harus HH:mm"),
+    endTime: z.string().regex(/^\d{2}:\d{2}$/, "Format jam harus HH:mm"),
+    status: doctorAllowedStatusSchema,
+  })
+  .refine((data) => data.endTime > data.startTime, {
+    message: "Jam selesai harus lebih besar dari jam mulai",
+    path: ["endTime"],
+  });
 
 export type UpdateScheduleInput = z.infer<typeof updateScheduleSchema>;
 

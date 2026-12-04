@@ -118,7 +118,7 @@ export function UserFormDialog(props: Props) {
             <DialogDescription>
               {mode === "create"
                 ? "Password sementara dibuat otomatis dan ditampilkan sekali setelah akun tersimpan."
-                : "Perubahan role berlaku saat pemilik akun membuka halaman berikutnya."}
+                : "Perubahan role akan meminta pemilik akun masuk kembali saat membuka halaman berikutnya."}
             </DialogDescription>
           </DialogHeader>
           <FormProvider {...form}>

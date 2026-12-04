@@ -20,17 +20,17 @@ export default async function DoctorExaminationPage({
   const { id } = await params;
   const { tab } = await searchParams;
 
-  const [appointment, medicines] = await Promise.all([
-    getAppointmentForExamination(id, user.id),
-    getMedicinesList(),
-  ]);
+  const appointment = await getAppointmentForExamination(id, user.id);
 
   if (!appointment) {
     notFound();
   }
 
+  const medicines = await getMedicinesList(appointment.medicalRecord?.id);
+
   return (
     <ExaminationForm
+      doctorId={user.id}
       appointment={appointment}
       availableMedicines={medicines}
       defaultTab={tab === "prescription" ? "prescription" : "soap"}

@@ -37,6 +37,12 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   });
   if (!user) redirect("/keluar?alasan=sesi");
   if (!user.isActive) redirect("/keluar?alasan=nonaktif");
+  if (
+    session.user.role !== user.role ||
+    (session.user.staffType ?? null) !== (user.staffType ?? null)
+  ) {
+    redirect("/keluar?alasan=role");
+  }
   const { isActive: _ignored, ...rest } = user;
   void _ignored;
   return rest;
