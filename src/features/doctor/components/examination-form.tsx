@@ -93,7 +93,7 @@ type Props = {
     medicalRecord?: {
       id?: string;
       pharmacyStatus?: "WAITING" | "PROCESSING" | "READY" | "DISPENSED" | null;
-      payment?: { id: string } | null;
+      payment?: { id: string; paidAt?: Date } | null;
       pharmacyReceivedAt?: Date | null;
       pharmacyReadyAt?: Date | null;
       pharmacyDispensedAt?: Date | null;

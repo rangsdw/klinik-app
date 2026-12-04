@@ -47,6 +47,7 @@ export default async function DoctorMedicinesPage() {
                 <TableRow className="border-line bg-paper/60">
                   <TableHead className="w-[120px] font-semibold text-ink-strong">Kode</TableHead>
                   <TableHead className="font-semibold text-ink-strong">Nama Obat</TableHead>
+                  <TableHead className="font-semibold text-ink-strong">Golongan</TableHead>
                   <TableHead className="font-semibold text-ink-strong">Kategori</TableHead>
                   <TableHead className="font-semibold text-ink-strong">Bentuk Sediaan</TableHead>
                   <TableHead className="font-semibold text-ink-strong">Satuan</TableHead>
@@ -66,6 +67,23 @@ export default async function DoctorMedicinesPage() {
                       </TableCell>
                       <TableCell className="font-semibold text-ink-strong text-sm">
                         {m.name}
+                      </TableCell>
+                      <TableCell className="text-xs">
+                        {m.drugClass === "PRESCRIPTION" ? (
+                          <Badge variant="outline" className="border-danger/30 bg-danger-soft text-danger-ink text-[10px]">
+                            Obat Keras
+                          </Badge>
+                        ) : m.drugClass === "LIMITED_OTC" ? (
+                          <Badge variant="outline" className="border-warning/30 bg-warning-soft text-warning-ink text-[10px]">
+                            Bebas Terbatas
+                          </Badge>
+                        ) : m.drugClass === "OTC" ? (
+                          <Badge variant="outline" className="border-success/30 bg-success-soft text-success-ink text-[10px]">
+                            Obat Bebas
+                          </Badge>
+                        ) : (
+                          <span className="text-ink-muted">-</span>
+                        )}
                       </TableCell>
                       <TableCell className="text-xs text-ink-soft">
                         {m.category || "-"}

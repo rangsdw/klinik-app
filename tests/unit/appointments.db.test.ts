@@ -159,6 +159,7 @@ describe("booking janji & kuota (database)", () => {
           chiefComplaint: "Daftar ulang kedua",
         },
         today,
+        "07:30",
       ),
     ).rejects.toBeInstanceOf(DuplicateAppointmentError);
   });
@@ -201,6 +202,7 @@ describe("booking janji & kuota (database)", () => {
           chiefComplaint: "Coba akses akun lain",
         },
         today,
+        "07:30",
       ),
     ).rejects.toBeInstanceOf(PatientNotOwnedError);
   });
