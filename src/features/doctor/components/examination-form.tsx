@@ -94,6 +94,7 @@ type Props = {
       pharmacyReceivedAt?: Date | null;
       pharmacyReadyAt?: Date | null;
       pharmacyDispensedAt?: Date | null;
+      payment?: { id: string; paidAt: Date } | null;
       subjective: string | null;
       objective: string | null;
       assessment: string | null;
@@ -172,7 +173,8 @@ export function ExaminationForm({
   const [showPastHistory, setShowPastHistory] = useState(false);
 
   const pharmacyStatus = rec?.pharmacyStatus;
-  const isPharmacyLocked = Boolean(pharmacyStatus && pharmacyStatus !== "WAITING");
+  const isPaymentLocked = Boolean(rec?.payment);
+  const isPharmacyLocked = Boolean(pharmacyStatus && pharmacyStatus !== "WAITING") || isPaymentLocked;
   const pastAppointments = appointment.patient.appointments || [];
 
   const patientAllergies = (appointment.patient.allergies || "").toLowerCase();
@@ -418,16 +420,20 @@ export function ExaminationForm({
         </div>
       </div>
 
-      {/* Pharmacy Lock Warning Banner */}
+      {/* Pharmacy / Payment Lock Warning Banner */}
       {isPharmacyLocked && (
         <div className="rounded-xl border border-blue-200 bg-blue-50/80 p-4 text-xs text-blue-900 flex items-start gap-3">
           <PackageCheck className="size-5 text-blue-700 shrink-0 mt-0.5" />
           <div className="space-y-1">
             <h4 className="font-bold text-blue-900">
-              STATUS RESEP DI FARMASI: {pharmacyStatus === "PROCESSING" ? "SEDANG DIRACIK" : pharmacyStatus === "READY" ? "SIAP DISERAHKAN" : "OBAT SELESAI DISERAHKAN"}
+              {isPaymentLocked
+                ? "TAGIHAN KUNJUNGAN SUDAH LUNAS DI KASIR"
+                : `STATUS RESEP DI FARMASI: ${pharmacyStatus === "PROCESSING" ? "SEDANG DIRACIK" : pharmacyStatus === "READY" ? "SIAP DISERAHKAN" : "OBAT SELESAI DISERAHKAN"}`}
             </h4>
             <p>
-              Resep ini sedang diproses atau telah diserahkan oleh staf farmasi. Pengubahan resep dan catatan rekam medis dikunci untuk mencegah inkonsistensi stok dan etiket obat.
+              {isPaymentLocked
+                ? "Pembayaran untuk kunjungan ini telah dicatat oleh kasir. Catatan rekam medis dan e-resep dikunci untuk menjaga konsistensi tagihan dan kuitansi."
+                : "Resep ini sedang diproses atau telah diserahkan oleh staf farmasi. Pengubahan resep dan catatan rekam medis dikunci untuk mencegah inkonsistensi stok dan etiket obat."}
             </p>
           </div>
         </div>

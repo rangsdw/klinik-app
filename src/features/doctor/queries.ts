@@ -1,5 +1,5 @@
 import "server-only";
-import { AppointmentStatus } from "@prisma/client";
+import { AppointmentStatus, DrugClass } from "@prisma/client";
 import { db } from "@/lib/db";
 import { jakartaTodayStr, parseDateOnlyUtc } from "@/lib/date";
 
@@ -14,6 +14,7 @@ export type SerializedMedicine = {
   id: string;
   code: string;
   name: string;
+  drugClass: DrugClass | null;
   category: string | null;
   dosageForm: string;
   unit: string;
@@ -50,6 +51,12 @@ export async function getDoctorAppointments(doctorId: string, dateStr?: string) 
       },
       medicalRecord: {
         include: {
+          payment: {
+            select: {
+              id: true,
+              paidAt: true,
+            },
+          },
           prescriptions: {
             include: {
               medicine: true,
@@ -236,6 +243,12 @@ export async function getAppointmentForExamination(appointmentId: string, doctor
       },
       medicalRecord: {
         include: {
+          payment: {
+            select: {
+              id: true,
+              paidAt: true,
+            },
+          },
           prescriptions: {
             include: {
               medicine: true,

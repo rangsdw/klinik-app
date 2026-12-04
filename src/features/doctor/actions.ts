@@ -204,11 +204,17 @@ export async function saveSoapRecordAction(
 
   try {
     await db.$transaction(async (tx) => {
-      // 1. Cek apakah resep sudah dikunci/diproses oleh staf farmasi
+      // 1. Cek apakah resep sudah dikunci/diproses oleh staf farmasi atau sudah dibayar di kasir
       const existing = await tx.medicalRecord.findUnique({
         where: { appointmentId },
-        select: { pharmacyStatus: true },
+        select: {
+          pharmacyStatus: true,
+          payment: { select: { id: true } },
+        },
       });
+      if (existing?.payment) {
+        throw new Error("PAYMENT_LOCKED");
+      }
       if (existing && existing.pharmacyStatus !== "WAITING") {
         throw new Error("PHARMACY_LOCKED");
       }
@@ -350,6 +356,12 @@ export async function saveSoapRecordAction(
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   } catch (error) {
     if (error instanceof Error) {
+      if (error.message === "PAYMENT_LOCKED") {
+        return {
+          ok: false,
+          message: "Tagihan kunjungan ini sudah dibayar di kasir; rekam medis & e-resep tidak dapat diubah.",
+        };
+      }
       if (error.message === "PHARMACY_LOCKED") {
         return {
           ok: false,
@@ -376,6 +388,8 @@ export async function saveSoapRecordAction(
 
   revalidatePath("/staf/farmasi");
   revalidatePath("/staf/farmasi/obat");
+  revalidatePath("/staf/kasir");
+  revalidatePath("/pasien/riwayat");
   revalidateDoctorAndQueuePages(appointmentId);
   return {
     ok: true,
