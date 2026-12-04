@@ -33,7 +33,6 @@ export default async function StaffWalkInPage({
         preselectedPatient={preselectedPatient}
         clinicName={clinicConfig.name}
         clinicAddress={clinicConfig.address}
-        clinicPhone={clinicConfig.phone}
       />
     </div>
   );

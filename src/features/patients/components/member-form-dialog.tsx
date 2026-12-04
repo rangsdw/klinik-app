@@ -113,7 +113,7 @@ export function MemberFormDialog({ patient, disabled, triggerLabel }: Props) {
           </DialogTitle>
           <DialogDescription className="flex items-start gap-2">
             <Info aria-hidden="true" className="text-info-ink mt-0.5 size-4 shrink-0" />
-            Rekam medis dan QR Code setiap anggota terpisah.
+            Nomor rekam medis setiap anggota keluarga terpisah.
           </DialogDescription>
         </DialogHeader>
         <FormProvider {...form}>

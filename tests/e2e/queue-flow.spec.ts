@@ -7,7 +7,7 @@ import {
 } from "@/lib/date";
 import { db, login, logout, uniqueSuffix } from "./helpers";
 
-test.describe("alur lengkap: QR, check-in, walk-in, panggilan staf, dan live queue pasien", () => {
+test.describe("alur lengkap: check-in, walk-in, panggilan staf, dan live queue pasien", () => {
   const createdComplaints: string[] = [];
   const createdPatientNames: string[] = [];
   const createdScheduleIds: string[] = [];
@@ -68,7 +68,7 @@ test.describe("alur lengkap: QR, check-in, walk-in, panggilan staf, dan live que
     await db.$disconnect();
   });
 
-  test("pasien booking -> staf setujui -> pasien buka QR -> staf check-in -> staf panggil -> pasien pantau /pasien/antrean", async ({
+  test("pasien booking -> staf setujui -> staf check-in via RM -> staf panggil -> pasien pantau /pasien/antrean", async ({
     page,
   }) => {
     test.slow();
@@ -152,7 +152,7 @@ test.describe("alur lengkap: QR, check-in, walk-in, panggilan staf, dan live que
 
     await logout(page);
 
-    // 3. Pasien membuka QR Code di beranda
+    // 3. Pasien memastikan No. RM di beranda (tanpa tombol QR)
     await login(page, "pasien@klinik.test");
     const homeSwitcher = page.getByRole("button", { name: /Pasien aktif:/ });
     if (!(await homeSwitcher.textContent())?.includes(targetPatient.name)) {
@@ -160,24 +160,17 @@ test.describe("alur lengkap: QR, check-in, walk-in, panggilan staf, dan live que
       await page.getByRole("menuitem", { name: new RegExp(targetPatient.name) }).click();
     }
 
-    await page.getByRole("button", { name: "Tampilkan QR" }).click();
-    const qrDialog = page.getByRole("dialog", { name: "QR Code Pasien" });
-    await expect(qrDialog).toBeVisible();
-    await expect(
-      qrDialog.getByLabel(`QR Code berobat ${targetPatient.name}`).locator("svg"),
-    ).toBeVisible();
-    await expect(qrDialog.getByText(targetPatient.medicalRecordNumber)).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(qrDialog).toBeHidden();
+    await expect(page.getByText(targetPatient.medicalRecordNumber)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Tampilkan QR" })).toHaveCount(0);
 
     await logout(page);
 
-    // 4. Staf melakukan check-in menggunakan token QR pasien
+    // 4. Staf melakukan check-in menggunakan No. Rekam Medis pasien
     await login(page, "pendaftaran@klinik.test");
     await page.goto("/staf/pendaftaran/check-in");
     await page
-      .getByLabel("Token QR / No. Rekam Medis / Nama Pasien")
-      .fill(`KLINIK:${targetPatient.qrToken}`);
+      .getByLabel("No. Rekam Medis atau Nama Pasien")
+      .fill(targetPatient.medicalRecordNumber);
     await page.getByRole("button", { name: "Cari" }).click();
 
     await expect(page.getByText(targetPatient.medicalRecordNumber).first()).toBeVisible();

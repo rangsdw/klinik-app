@@ -7,7 +7,7 @@ import {
   ListOrdered,
   Package,
   Pill,
-  ScanLine,
+  UserCheck,
   UserRound,
   UserPlus,
   UserRoundPlus,
@@ -53,7 +53,7 @@ export const appNavigation: NavItem[] = [
   {
     title: "Check-in",
     href: "/staf/pendaftaran/check-in",
-    icon: ScanLine,
+    icon: UserCheck,
     roles: ["STAFF"],
     staffTypes: ["REGISTRATION"],
   },

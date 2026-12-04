@@ -10,10 +10,8 @@ import type { PatientView } from "@/features/patients/queries";
  */
 export function PatientCard({
   patient,
-  qrAction,
 }: {
   patient: PatientView;
-  qrAction?: React.ReactNode;
 }) {
   const facts = [
     { label: "Umur", value: ageLabel(patient.birthDate) },
@@ -35,7 +33,6 @@ export function PatientCard({
             </p>
           </div>
         </div>
-        {qrAction ? <div className="shrink-0">{qrAction}</div> : null}
       </div>
       <div className="grid gap-5 px-5 py-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] sm:px-6">
         <div>

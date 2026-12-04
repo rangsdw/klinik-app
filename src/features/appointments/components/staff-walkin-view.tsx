@@ -29,7 +29,6 @@ import { NativeSelect } from "@/components/ui-kit/native-select";
 import { StatusBadge } from "@/components/ui-kit/status-badge";
 import { BLOOD_TYPES, walkInNewPatientSchema, type WalkInNewPatientInput } from "@/features/patients/schemas";
 import type { StaffPatientSummary } from "@/features/patients/staff-queries";
-import { PatientQrDialog } from "@/features/patients/components/patient-qr-dialog";
 import { formatDate } from "@/lib/date";
 import { applyFieldErrors } from "@/lib/form";
 import type { TodayWalkInSessionOption } from "@/features/appointments/queries";
@@ -44,7 +43,6 @@ type Props = {
   preselectedPatient: StaffPatientSummary | null;
   clinicName: string;
   clinicAddress?: string;
-  clinicPhone?: string;
 };
 
 type NewPatientFormValues = Omit<WalkInNewPatientInput, "gender"> & {
@@ -68,7 +66,6 @@ export function StaffWalkInView({
   preselectedPatient,
   clinicName,
   clinicAddress,
-  clinicPhone,
 }: Props) {
   const router = useRouter();
   const [mode, setMode] = useState<"EXISTING" | "NEW">("EXISTING");
@@ -291,22 +288,6 @@ export function StaffWalkInView({
                 <Printer aria-hidden="true" className="size-4" />
                 Cetak Karcis Antrean
               </Button>
-
-              {successData.isNewPatient && successData.newPatientQrSvg ? (
-                <PatientQrDialog
-                  patientId={successData.patientId}
-                  patientName={successData.patientName}
-                  medicalRecordNumber={successData.medicalRecordNumber}
-                  qrSvg={successData.newPatientQrSvg}
-                  clinicName={clinicName}
-                  clinicAddress={clinicAddress}
-                  clinicPhone={clinicPhone}
-                  allowRegenerate={false}
-                  triggerLabel="Cetak Kartu QR"
-                  triggerVariant="outline"
-                  triggerClassName="min-h-11"
-                />
-              ) : null}
 
               <Button
                 type="button"

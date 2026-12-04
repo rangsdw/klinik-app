@@ -1,10 +1,10 @@
-import { Check, QrCode } from "lucide-react";
+import { Check, UserCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const STEPS = [
   { label: "Janji dibuat", done: true },
   { label: "Disetujui klinik", done: true },
-  { label: "Check-in dengan QR", current: true },
+  { label: "Check-in di pendaftaran", current: true },
   { label: "Diperiksa dokter" },
 ];
 
@@ -46,7 +46,7 @@ export function QueueTicket() {
                   {s.done ? (
                     <Check aria-hidden="true" className="size-4" />
                   ) : s.current ? (
-                    <QrCode aria-hidden="true" className="size-4" />
+                    <UserCheck aria-hidden="true" className="size-4" />
                   ) : null}
                 </span>
                 <span

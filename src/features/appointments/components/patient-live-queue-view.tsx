@@ -363,11 +363,8 @@ export function PatientLiveQueueView({ initialData }: { initialData: PatientLive
 
                   {item.displayStatus === "CONFIRMED_NOT_CHECKED_IN" ? (
                     <p className="text-ink-muted text-xs">
-                      Setibanya di klinik, tunjukkan QR Code di menu{" "}
-                      <Link href="/pasien" className="text-primary-700 font-semibold underline">
-                        Beranda
-                      </Link>{" "}
-                      kepada petugas pendaftaran untuk check-in.
+                      Setibanya di klinik, sebutkan Nomor RM atau nama Anda kepada petugas
+                      pendaftaran untuk check-in.
                     </p>
                   ) : null}
                 </div>

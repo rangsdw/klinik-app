@@ -14,7 +14,7 @@ export default async function StaffCheckInPage() {
     <div className="space-y-6">
       <PageHeader
         title="Check-in Pasien"
-        description="Pindai QR Code pasien atau cari manual untuk mencatat kedatangan janji hari ini."
+        description="Cari pasien berdasarkan Nomor RM atau nama untuk mencatat kedatangan janji hari ini."
       />
 
       <StaffCheckInView stats={stats} recentCheckIns={recentCheckIns} />

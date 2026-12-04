@@ -10,7 +10,6 @@ import {
   CheckCircle2,
   Clock,
   Loader2,
-  QrCode,
   Search,
   UserCheck,
   UserPlus,
@@ -36,7 +35,6 @@ import {
   performCheckInAction,
   selectCheckInPatientAction,
 } from "@/features/appointments/actions";
-import { QrCameraScanner } from "@/features/appointments/components/qr-camera-scanner";
 
 type Props = {
   stats: CheckInDashboardStats;
@@ -66,7 +64,7 @@ export function StaffCheckInView({ stats, recentCheckIns }: Props) {
   function runLookup(rawQuery: string) {
     const trimmed = rawQuery.trim();
     if (!trimmed) {
-      setLookupError("Masukkan hasil pindai QR, No. RM, atau nama pasien.");
+      setLookupError("Masukkan No. RM atau nama pasien.");
       return;
     }
 
@@ -101,11 +99,6 @@ export function StaffCheckInView({ stats, recentCheckIns }: Props) {
     runLookup(query);
   }
 
-  function handleCameraScan(decoded: string) {
-    setQuery(decoded);
-    runLookup(decoded);
-  }
-
   function handleSelectCandidate(patientId: string) {
     setLookupError(null);
     startLookup(async () => {
@@ -125,7 +118,7 @@ export function StaffCheckInView({ stats, recentCheckIns }: Props) {
     startCheckIn(async () => {
       const res = await performCheckInAction({
         appointmentId: selectedAppointmentId,
-        method: detail.method,
+        method: "MANUAL",
       });
 
       if (!res.ok) {
@@ -170,19 +163,19 @@ export function StaffCheckInView({ stats, recentCheckIns }: Props) {
         />
       </div>
 
-      {/* Area Pindai (Kiri) & Hasil Check-in (Kanan) */}
+      {/* Area Cari Pasien (Kiri) & Hasil Check-in (Kanan) */}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
         <Card className="border-line bg-surface">
           <CardHeader className="border-line border-b">
             <CardTitle className="text-ink-strong flex items-center gap-2 text-base font-semibold">
-              <QrCode aria-hidden="true" className="text-primary-700 size-5" />
-              Pindai QR atau Cari Pasien
+              <Search aria-hidden="true" className="text-primary-700 size-5" />
+              Cari Pasien
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-5 p-5">
             <form onSubmit={handleSearchSubmit} className="space-y-2">
               <Label htmlFor="checkin-lookup" className="text-ink text-sm font-medium">
-                Token QR / No. Rekam Medis / Nama Pasien
+                No. Rekam Medis atau Nama Pasien
               </Label>
               <div className="flex gap-2">
                 <Input
@@ -194,7 +187,7 @@ export function StaffCheckInView({ stats, recentCheckIns }: Props) {
                     setQuery(e.target.value);
                     setLookupError(null);
                   }}
-                  placeholder="Scan QR atau ketik RM-2026-... / nama"
+                  placeholder="Ketik RM-2026-... atau nama pasien"
                   className="h-11 flex-1"
                 />
                 <Button
@@ -211,7 +204,7 @@ export function StaffCheckInView({ stats, recentCheckIns }: Props) {
                 </Button>
               </div>
               <p className="text-ink-muted text-xs">
-                Kompatibel dengan scanner USB (otomatis tekan Enter setelah scan).
+                Ketik nomor rekam medis atau nama lengkap pasien, lalu tekan Enter.
               </p>
             </form>
 
@@ -250,25 +243,23 @@ export function StaffCheckInView({ stats, recentCheckIns }: Props) {
                 </ul>
               </div>
             ) : null}
-
-            <QrCameraScanner onScan={handleCameraScan} />
           </CardContent>
         </Card>
 
-        {/* Hasil Pindai / Detail Check-in */}
+        {/* Hasil Pencarian & Konfirmasi Check-in */}
         <Card className="border-line bg-surface">
           <CardHeader className="border-line border-b">
             <CardTitle className="text-ink-strong flex items-center gap-2 text-base font-semibold">
               <UserCheck aria-hidden="true" className="text-primary-700 size-5" />
-              Hasil Pindai &amp; Konfirmasi Check-in
+              Detail Pasien &amp; Konfirmasi Check-in
             </CardTitle>
           </CardHeader>
           <CardContent className="p-5">
             {!detail ? (
               <EmptyState
-                icon={QrCode}
-                title="Siap memindai pasien"
-                description="Pindai QR Code pasien atau cari berdasarkan nomor RM / nama untuk memeriksa janji temu hari ini."
+                icon={Search}
+                title="Cari pasien untuk check-in"
+                description="Masukkan nomor RM atau nama pasien untuk memeriksa dan mencatat kedatangan janji temu hari ini."
               />
             ) : (
               <div className="space-y-5">
@@ -287,9 +278,6 @@ export function StaffCheckInView({ stats, recentCheckIns }: Props) {
                       </p>
                     </div>
                   </div>
-                  <StatusBadge variant="neutral">
-                    {detail.method === "QR" ? "Via QR" : "Manual"}
-                  </StatusBadge>
                 </div>
 
                 {/* Janji CONFIRMED siap check-in */}

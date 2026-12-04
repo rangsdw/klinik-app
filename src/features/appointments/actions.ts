@@ -7,10 +7,7 @@ import { db } from "@/lib/db";
 import { requireRole, requireStaffType } from "@/lib/rbac";
 import { firstErrors, type ActionResult } from "@/lib/action-result";
 import { checkInScanLimiter } from "@/lib/rate-limit";
-import { parsePatientQr, QR_PREFIX } from "@/features/patients/qr";
-import { renderPatientQrSvg } from "@/features/patients/qr-render";
 import {
-  findPatientByQrTokenForStaff,
   searchPatientsForStaff,
   type StaffPatientSummary,
 } from "@/features/patients/staff-queries";
@@ -455,33 +452,16 @@ export async function lookupCheckInAction(
   if (!limit.ok) {
     return {
       ok: false,
-      message: `Terlalu banyak percobaan pindai/cari. Coba lagi dalam ${limit.retryAfterSeconds} detik.`,
+      message: `Terlalu banyak percobaan pencarian. Coba lagi dalam ${limit.retryAfterSeconds} detik.`,
     };
   }
 
   const parsed = checkInLookupSchema.safeParse({ query: rawInput });
   if (!parsed.success) {
-    return { ok: false, message: "Masukkan hasil pindai QR, No. RM, atau nama pasien." };
+    return { ok: false, message: "Masukkan No. RM atau nama pasien." };
   }
 
   const query = parsed.data.query;
-  if (query.toUpperCase().startsWith(QR_PREFIX)) {
-    const token = parsePatientQr(
-      query.startsWith(QR_PREFIX) ? query : `${QR_PREFIX}${query.slice(QR_PREFIX.length)}`,
-    );
-    if (!token) {
-      return { ok: false, message: "Kode QR tidak valid atau pasien tidak ditemukan." };
-    }
-    const patient = await findPatientByQrTokenForStaff(token);
-    if (!patient) {
-      return { ok: false, message: "Kode QR tidak valid atau pasien tidak ditemukan." };
-    }
-    const detail = await lookupPatientCheckInToday(patient.id, "QR");
-    if (!detail) {
-      return { ok: false, message: "Kode QR tidak valid atau pasien tidak ditemukan." };
-    }
-    return { ok: true, data: { mode: "detail", detail } };
-  }
 
   const candidates = await searchPatientsForStaff(query);
   if (candidates.length === 0) {
@@ -566,9 +546,7 @@ export async function searchWalkInPatientsAction(
   return { ok: true, data: results };
 }
 
-export type WalkInActionSuccess = Omit<WalkInRegistrationResult, "newPatientQrToken"> & {
-  newPatientQrSvg: string | null;
-};
+export type WalkInActionSuccess = Omit<WalkInRegistrationResult, "newPatientQrToken">;
 
 export type WalkInActionResult =
   | { ok: true; message?: string; data: WalkInActionSuccess }
@@ -591,10 +569,6 @@ export async function registerWalkInAction(
 
   try {
     const res = await registerWalkInAppointment(staff.id, parsed.data);
-    const newPatientQrSvg =
-      res.isNewPatient && res.newPatientQrToken
-        ? await renderPatientQrSvg(res.newPatientQrToken)
-        : null;
 
     revalidateAppointmentPages();
     revalidatePath("/staf/pendaftaran/walk-in");
@@ -607,10 +581,7 @@ export async function registerWalkInAction(
     return {
       ok: true,
       message: `Walk-in berhasil didaftarkan. Nomor antrean: ${res.formattedQueueNumber}.`,
-      data: {
-        ...safeData,
-        newPatientQrSvg,
-      },
+      data: safeData,
     };
   } catch (error) {
     if (error instanceof DuplicatePatientError) {

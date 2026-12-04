@@ -406,7 +406,7 @@ export function buildAppointmentStatusEmail(params: AppointmentNotificationParam
     const queueInfo = queueLabel ? ` Nomor antrean Anda: ${queueLabel}.` : "";
     const intro = `Janji temu untuk ${params.patientName} bersama ${params.doctorName} pada ${formattedDate} (${timeLabel}) telah disetujui.${queueInfo}`;
     const outro =
-      "Setibanya di klinik, tunjukkan QR Code pasien di portal agar staf pendaftaran dapat melakukan check-in.";
+      "Setibanya di klinik, sebutkan Nomor RM atau nama Anda kepada petugas pendaftaran untuk melakukan check-in.";
     return {
       subject: `[${clinicName}] Janji temu disetujui${queueLabel ? ` (${queueLabel})` : ""}`,
       text: `${intro}\n\nPantau antrean Anda di: ${appUrl}/pasien/antrean\n\n${outro}`,

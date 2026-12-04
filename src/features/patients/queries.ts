@@ -27,7 +27,6 @@ export const patientSelect = {
   relationship: true,
   allergies: true,
   specialConditions: true,
-  qrToken: true,
   isSelf: true,
   createdAt: true,
 } satisfies Prisma.PatientSelect;

@@ -12,8 +12,8 @@ import {
   Loader2,
   Megaphone,
   RefreshCw,
-  ScanLine,
   Stethoscope,
+  UserCheck,
   UserPlus,
   UserX,
 } from "lucide-react";
@@ -201,8 +201,8 @@ export function StaffQueueBoardView({ initialData }: { initialData: StaffQueueBo
         <div className="flex flex-wrap items-center gap-2">
           <Button asChild variant="outline" size="sm" className="min-h-10">
             <Link href="/staf/pendaftaran/check-in">
-              <ScanLine aria-hidden="true" className="size-4" />
-              Check-in QR
+              <UserCheck aria-hidden="true" className="size-4" />
+              Check-in Pasien
             </Link>
           </Button>
           <Button asChild variant="outline" size="sm" className="min-h-10">

@@ -128,7 +128,7 @@ export const checkInLookupSchema = z.object({
   query: z
     .string()
     .trim()
-    .min(1, "Masukkan hasil pindai QR, No. RM, atau nama pasien")
+    .min(1, "Masukkan No. RM atau nama pasien")
     .max(160, "Kata kunci terlalu panjang"),
 });
 
