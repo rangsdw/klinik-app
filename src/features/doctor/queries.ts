@@ -130,7 +130,19 @@ export async function getPatientsWithHistory(searchQuery?: string) {
 
   const patients = await db.patient.findMany({
     where: whereClause,
-    include: {
+    select: {
+      id: true,
+      name: true,
+      medicalRecordNumber: true,
+      nik: true,
+      birthDate: true,
+      gender: true,
+      bloodType: true,
+      allergies: true,
+      specialConditions: true,
+      phone: true,
+      address: true,
+      createdAt: true,
       appointments: {
         include: {
           doctor: { select: { name: true } },
@@ -227,7 +239,15 @@ export async function getAppointmentForExamination(appointmentId: string, doctor
     },
     include: {
       patient: {
-        include: {
+        select: {
+          id: true,
+          name: true,
+          medicalRecordNumber: true,
+          gender: true,
+          birthDate: true,
+          allergies: true,
+          specialConditions: true,
+          phone: true,
           appointments: {
             where: {
               id: { not: appointmentId },

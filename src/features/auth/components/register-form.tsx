@@ -15,6 +15,7 @@ import { PasswordInput } from "@/components/ui-kit/password-input";
 import { SubmitButton } from "@/components/ui-kit/submit-button";
 import { registerSchema, type RegisterInput } from "@/features/auth/schemas";
 import { registerAction } from "@/features/auth/actions";
+import { jakartaTodayStr } from "@/lib/date";
 import { applyFieldErrors } from "@/lib/form";
 
 type RegisterFormValues = Omit<RegisterInput, "consent" | "gender"> & {
@@ -52,7 +53,7 @@ export function RegisterForm() {
     });
   });
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = jakartaTodayStr();
 
   return (
     <FormProvider {...form}>

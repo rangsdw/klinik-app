@@ -19,6 +19,7 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui-kit/native-select";
 import { PageHeader } from "@/components/ui-kit/page-header";
 import { StatusBadge } from "@/components/ui-kit/status-badge";
+import { SubmitButton } from "@/components/ui-kit/submit-button";
 import {
   receiveStock,
   saveMedicine,
@@ -38,6 +39,7 @@ const ERRORS: Record<string, string> = {
   expired: "Tanggal kedaluwarsa harus lebih dari hari ini.",
   legacy: "Batch legacy belum diverifikasi.",
   stock: "Stok batch sudah berubah. Muat ulang halaman.",
+  in_use: "Obat tidak dapat dinonaktifkan karena masih digunakan pada e-resep aktif yang belum diserahkan farmasi.",
   failed: "Gagal menyimpan data.",
 };
 
@@ -237,7 +239,9 @@ export default async function ManageMedicinePage({
               </div>
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
-                <Button type="submit">{editMode ? "Simpan Perubahan" : "Simpan Master Obat"}</Button>
+                <SubmitButton pendingLabel="Menyimpan...">
+                  {editMode ? "Simpan Perubahan" : "Simpan Master Obat"}
+                </SubmitButton>
                 {editMode ? (
                   <Button asChild variant="outline">
                     <Link href="/staf/farmasi/obat">Batal</Link>
@@ -254,13 +258,13 @@ export default async function ManageMedicinePage({
                 <form action={setMedicineActive}>
                   <input type="hidden" name="id" value={editMode.id} />
                   <input type="hidden" name="active" value={editMode.isActive ? "no" : "yes"} />
-                  <Button
-                    type="submit"
+                  <SubmitButton
                     variant={editMode.isActive ? "destructive-outline" : "secondary"}
                     size="sm"
+                    pendingLabel="Memproses..."
                   >
                     {editMode.isActive ? "Nonaktifkan Obat" : "Aktifkan Obat"}
-                  </Button>
+                  </SubmitButton>
                 </form>
               </div>
             ) : null}
@@ -328,9 +332,7 @@ export default async function ManageMedicinePage({
               </div>
 
               <div className="pt-1">
-                <Button type="submit">
-                  Catat Stok Masuk
-                </Button>
+                <SubmitButton pendingLabel="Mencatat...">Catat Stok Masuk</SubmitButton>
               </div>
             </form>
           </CardContent>
@@ -422,16 +424,25 @@ export default async function ManageMedicinePage({
                                 aria-label="Tanggal kedaluwarsa fisik"
                                 className="h-8 w-36 text-xs"
                               />
-                              <Button type="submit" size="sm" variant="outline" className="h-8">
+                              <SubmitButton
+                                size="sm"
+                                variant="outline"
+                                className="h-8"
+                                pendingLabel="Memverifikasi..."
+                              >
                                 Verifikasi
-                              </Button>
+                              </SubmitButton>
                             </form>
                           ) : isExpired ? (
                             <form action={writeOffExpiredBatch}>
                               <input type="hidden" name="batchId" value={b.id} />
-                              <Button type="submit" size="sm" variant="destructive-outline">
+                              <SubmitButton
+                                size="sm"
+                                variant="destructive-outline"
+                                pendingLabel="Menghapus..."
+                              >
                                 Hapus batch kedaluwarsa
-                              </Button>
+                              </SubmitButton>
                             </form>
                           ) : (
                             <span className="text-ink-muted text-xs">—</span>

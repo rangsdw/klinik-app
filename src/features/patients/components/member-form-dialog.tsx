@@ -22,7 +22,7 @@ import { FormField } from "@/components/ui-kit/form-field";
 import { NativeSelect } from "@/components/ui-kit/native-select";
 import { SubmitButton } from "@/components/ui-kit/submit-button";
 import { applyFieldErrors } from "@/lib/form";
-import { toDateInput } from "@/lib/date";
+import { jakartaTodayStr, toDateInput } from "@/lib/date";
 import {
   familyMemberSchema,
   MEMBER_RELATIONSHIPS,
@@ -64,7 +64,7 @@ export function MemberFormDialog({ patient, disabled, triggerLabel }: Props) {
     resolver: zodResolver(familyMemberSchema) as never,
     defaultValues: toDefaults(patient),
   });
-  const today = new Date().toISOString().slice(0, 10);
+  const today = jakartaTodayStr();
 
   const onSubmit = form.handleSubmit((values) => {
     startTransition(async () => {

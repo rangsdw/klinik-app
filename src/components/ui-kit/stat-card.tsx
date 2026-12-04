@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -7,11 +8,12 @@ type StatCardProps = {
   value: number | string | null;
   icon?: LucideIcon;
   hint?: string;
+  action?: ReactNode;
   className?: string;
 };
 
 /** Angka + label + keterangan. Angka memakai tabular numerals. */
-export function StatCard({ label, value, icon: Icon, hint, className }: StatCardProps) {
+export function StatCard({ label, value, icon: Icon, hint, action, className }: StatCardProps) {
   return (
     <div
       className={cn(
@@ -26,7 +28,12 @@ export function StatCard({ label, value, icon: Icon, hint, className }: StatCard
       <p className="tabular text-ink-strong text-3xl font-bold">
         {value === null ? <span className="text-ink-muted">-</span> : value}
       </p>
-      {hint ? <p className="text-ink-muted text-sm">{hint}</p> : null}
+      {hint || action ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {hint ? <p className="text-ink-muted text-sm">{hint}</p> : <span />}
+          {action ? <div className="shrink-0">{action}</div> : null}
+        </div>
+      ) : null}
     </div>
   );
 }

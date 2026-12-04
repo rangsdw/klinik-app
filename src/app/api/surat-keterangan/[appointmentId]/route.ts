@@ -63,7 +63,15 @@ export async function GET(
   if (!appointment) {
     return new Response("Data pemeriksaan tidak ditemukan atau akses ditolak.", {
       status: 404,
+      headers: { "Cache-Control": "private, no-store" },
     });
+  }
+
+  if (appointment.status !== "IN_PROGRESS" && appointment.status !== "COMPLETED") {
+    return new Response(
+      "Surat keterangan hanya dapat dicetak untuk kunjungan yang sedang diperiksa atau telah selesai.",
+      { status: 400, headers: { "Cache-Control": "private, no-store" } },
+    );
   }
 
   const clinicName = process.env.CLINIC_NAME || "Klinik Sehat";
@@ -91,10 +99,13 @@ export async function GET(
     const parsedDays = parseInt(url.searchParams.get("days") || "2", 10);
     const days = Number.isFinite(parsedDays) ? Math.min(30, Math.max(1, parsedDays)) : 2;
     const startParam = url.searchParams.get("startDate");
-    const startDate =
-      startParam && /^\d{4}-\d{2}-\d{2}$/.test(startParam)
-        ? new Date(`${startParam}T00:00:00.000Z`)
-        : examDate;
+    let startDate = examDate;
+    if (startParam && /^\d{4}-\d{2}-\d{2}$/.test(startParam)) {
+      const parsedStart = new Date(`${startParam}T00:00:00.000Z`);
+      if (!Number.isNaN(parsedStart.getTime()) && parsedStart.toISOString().slice(0, 10) === startParam) {
+        startDate = parsedStart;
+      }
+    }
     const endDate = new Date(startDate);
     endDate.setUTCDate(endDate.getUTCDate() + (days - 1));
 

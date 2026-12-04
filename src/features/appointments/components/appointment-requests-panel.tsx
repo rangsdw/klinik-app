@@ -271,20 +271,24 @@ export function AppointmentRequestsPanel({
       key: "patient",
       header: "Pasien",
       primary: true,
+      className: "min-w-[140px]",
       cell: (row) => (
         <div className="space-y-0.5">
-          <p className="text-ink-strong font-medium">{row.patientName}</p>
-          <p className="text-ink-muted font-mono text-xs">{row.medicalRecordNumber}</p>
+          <p className="text-ink-strong font-medium whitespace-nowrap">{row.patientName}</p>
+          <p className="text-ink-muted font-mono text-xs whitespace-nowrap">
+            {row.medicalRecordNumber}
+          </p>
         </div>
       ),
     },
     {
       key: "schedule",
       header: "Dokter & Sesi",
+      className: "min-w-[175px]",
       cell: (row) => (
         <div className="space-y-0.5">
-          <p className="text-ink-strong font-medium">{row.doctorName}</p>
-          <p className="text-ink-soft text-xs">
+          <p className="text-ink-strong font-medium whitespace-nowrap">{row.doctorName}</p>
+          <p className="text-ink-soft text-xs whitespace-nowrap">
             {formatDate(row.appointmentDate)}, {row.startTime}–{row.endTime} WIB
           </p>
         </div>
@@ -293,13 +297,18 @@ export function AppointmentRequestsPanel({
     {
       key: "quota",
       header: "Kuota Sesi",
+      className: "min-w-[155px]",
       cell: (row) => {
         if (row.sessionQuota === null || row.sessionQuotaStatus === null) {
-          return <span className="text-ink-muted text-xs">{row.sessionUsed} terdaftar</span>;
+          return (
+            <span className="text-ink-muted text-xs whitespace-nowrap">
+              {row.sessionUsed} terdaftar
+            </span>
+          );
         }
         return (
           <div className="min-w-36 space-y-1">
-            <div className="flex items-center justify-between gap-2 text-xs">
+            <div className="flex items-center justify-between gap-2 text-xs whitespace-nowrap">
               <span className="text-ink-strong font-medium">
                 {row.sessionUsed}/{row.sessionQuota} terpakai
               </span>
@@ -318,7 +327,7 @@ export function AppointmentRequestsPanel({
                 style={{ width: `${row.sessionPercentage}%` }}
               />
             </div>
-            <p className="text-ink-muted text-xs">
+            <p className="text-ink-muted text-xs whitespace-nowrap">
               {row.sessionRemaining} dari {row.sessionQuota} tersisa
             </p>
           </div>
@@ -328,8 +337,9 @@ export function AppointmentRequestsPanel({
     {
       key: "complaint",
       header: "Keluhan",
+      className: "min-w-[140px] max-w-[220px]",
       cell: (row) => (
-        <div className="max-w-xs space-y-1">
+        <div className="space-y-1 leading-snug">
           <p className="text-ink text-sm">{row.chiefComplaint ?? "-"}</p>
           {row.status === "REJECTED" && row.rejectionReason ? (
             <p className="text-danger-ink text-xs">Alasan ditolak: {row.rejectionReason}</p>
@@ -343,6 +353,7 @@ export function AppointmentRequestsPanel({
     {
       key: "status",
       header: "Status",
+      className: "whitespace-nowrap",
       cell: (row) => {
         const key = row.status as AppointmentStatusKey;
         return (
@@ -364,14 +375,15 @@ export function AppointmentRequestsPanel({
       key: "actions",
       header: "Aksi",
       actions: true,
+      className: "w-[1%] whitespace-nowrap",
       cell: (row) => {
         if (row.status === "PENDING") {
           return (
-            <div className="flex flex-wrap justify-end gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-1.5 md:flex-nowrap">
               <Button
                 type="button"
                 size="sm"
-                className="bg-primary-700 text-surface hover:bg-primary-800"
+                className="bg-primary-700 text-surface hover:bg-primary-800 h-8 gap-1.5 px-2.5 text-xs"
                 onClick={() => setApproveTarget(row)}
               >
                 <Check aria-hidden="true" className="size-3.5" />
@@ -381,6 +393,7 @@ export function AppointmentRequestsPanel({
                 type="button"
                 size="sm"
                 variant="outline"
+                className="h-8 gap-1.5 px-2.5 text-xs"
                 onClick={() => openRescheduleDialog(row)}
               >
                 <RefreshCw aria-hidden="true" className="size-3.5" />
@@ -389,7 +402,8 @@ export function AppointmentRequestsPanel({
               <Button
                 type="button"
                 size="sm"
-                variant="outline"
+                variant="destructive-outline"
+                className="h-8 gap-1.5 px-2.5 text-xs"
                 onClick={() => setRejectTarget(row)}
               >
                 <X aria-hidden="true" className="size-3.5" />
@@ -400,11 +414,12 @@ export function AppointmentRequestsPanel({
         }
         if (row.status === "CONFIRMED") {
           return (
-            <div className="flex flex-wrap justify-end gap-2">
+            <div className="flex items-center justify-end gap-1.5">
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
+                className="h-8 gap-1.5 px-2.5 text-xs"
                 onClick={() => openRescheduleDialog(row)}
               >
                 <RefreshCw aria-hidden="true" className="size-3.5" />

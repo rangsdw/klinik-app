@@ -166,6 +166,8 @@ export async function softDeleteFamilyMember(
   patientId: string,
 ): Promise<{ id: string }> {
   return db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM patients WHERE id = ${patientId} FOR UPDATE`;
+
     const existing = await tx.patient.findFirst({
       where: activePatientWhere({ id: patientId, accountUserId }),
       select: { id: true, isSelf: true },

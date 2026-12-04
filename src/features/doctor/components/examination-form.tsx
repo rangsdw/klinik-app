@@ -448,11 +448,13 @@ export function ExaminationForm({
               Reset Draf
             </Button>
           )}
-          <MedicalCertificateMenu
-            appointmentId={appointment.id}
-            patientName={appointment.patient.name}
-            defaultReason={assessment || appointment.chiefComplaint}
-          />
+          {(appointment.status === "IN_PROGRESS" || appointment.status === "COMPLETED") && (
+            <MedicalCertificateMenu
+              appointmentId={appointment.id}
+              patientName={appointment.patient.name}
+              defaultReason={assessment || appointment.chiefComplaint}
+            />
+          )}
           <Badge variant="outline" className="border-primary-200 bg-primary-50 text-primary-800 font-medium">
             Halaman Pemeriksaan Dokter
           </Badge>

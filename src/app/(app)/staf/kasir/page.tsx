@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import {
   AlertTriangle,
+  ArrowDownRight,
   CheckCircle2,
   Clock,
   CreditCard,
@@ -40,22 +41,32 @@ const METHOD_BADGE: Record<string, { label: string; variant: StatusVariant }> = 
   QRIS: { label: "QRIS", variant: "info" },
 };
 
+function buildHistoryHref(nextHistory: "all" | "today", q: string, filter: string) {
+  const sp = new URLSearchParams();
+  if (q) sp.set("q", q);
+  if (filter) sp.set("filter", filter);
+  if (nextHistory === "today") sp.set("history", "today");
+  const qs = sp.toString();
+  return `/staf/kasir${qs ? `?${qs}` : ""}#riwayat-pembayaran`;
+}
+
 export default async function CashierPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; filter?: string; error?: string; success?: string }>;
+  searchParams: Promise<{ q?: string; filter?: string; history?: string; error?: string; success?: string }>;
 }) {
   await requireStaffType("CASHIER");
   const params = await searchParams;
   const q = typeof params.q === "string" ? params.q.trim().slice(0, 100) : "";
   const filter = params.filter === "ready" || params.filter === "waiting" ? params.filter : "";
+  const historyFilter: "all" | "today" = params.history === "today" ? "today" : "all";
 
   const todayStr = jakartaTodayStr();
   const tomorrowStr = addDaysToDateStr(todayStr, 1);
   const startOfTodayWib = new Date(`${todayStr}T00:00:00.000+07:00`);
   const endOfTodayWib = new Date(`${tomorrowStr}T00:00:00.000+07:00`);
 
-  const [unpaidRecords, allUnpaidSummary, paid, todayAgg] = await Promise.all([
+  const [unpaidRecords, allUnpaidSummary, paid, todayAgg, totalPaidCount] = await Promise.all([
     db.medicalRecord.findMany({
       where: {
         appointment: { status: "COMPLETED" },
@@ -88,7 +99,19 @@ export default async function CashierPage({
       },
     }),
     db.payment.findMany({
-      where: q ? { patientName: { contains: q } } : {},
+      where: {
+        ...(q
+          ? {
+              OR: [
+                { patientName: { contains: q } },
+                { medicalRecord: { patient: { medicalRecordNumber: { contains: q } } } },
+              ],
+            }
+          : {}),
+        ...(historyFilter === "today"
+          ? { paidAt: { gte: startOfTodayWib, lt: endOfTodayWib } }
+          : {}),
+      },
       orderBy: { paidAt: "desc" },
       take: 100,
     }),
@@ -97,6 +120,7 @@ export default async function CashierPage({
       _count: { _all: true },
       _sum: { total: true },
     }),
+    db.payment.count(),
   ]);
 
   let readyCount = 0;
@@ -166,6 +190,14 @@ export default async function CashierPage({
           value={todayPaidCount}
           icon={CheckCircle2}
           hint="Transaksi tercatat hari ini"
+          action={
+            <Button asChild variant="outline" size="sm" className="h-7 px-2.5 text-xs">
+              <Link href={buildHistoryHref("today", q, filter)}>
+                Lihat riwayat
+                <ArrowDownRight aria-hidden="true" className="size-3.5" />
+              </Link>
+            </Button>
+          }
         />
         <StatCard
           label="Pemasukan hari ini"
@@ -177,6 +209,7 @@ export default async function CashierPage({
 
       {/* Bar Pencarian & Filter */}
       <form className="border-line bg-surface shadow-card flex flex-col gap-3 rounded-2xl border p-4 sm:flex-row sm:items-center">
+        {historyFilter === "today" ? <input type="hidden" name="history" value="today" /> : null}
         <Input
           name="q"
           defaultValue={q}
@@ -196,7 +229,7 @@ export default async function CashierPage({
             <Search aria-hidden="true" className="size-4" />
             Cari
           </Button>
-          {q || filter ? (
+          {q || filter || historyFilter === "today" ? (
             <Button asChild variant="ghost">
               <Link href="/staf/kasir">Reset</Link>
             </Button>
@@ -350,19 +383,64 @@ export default async function CashierPage({
       </section>
 
       {/* Bagian 2: Riwayat Pembayaran */}
-      <section aria-labelledby="heading-riwayat-pembayaran" className="space-y-4">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="heading-riwayat-pembayaran" className="text-ink-strong text-lg font-bold">
-            Riwayat pembayaran ({paid.length})
-          </h2>
-          <p className="text-ink-muted text-xs">Menampilkan maksimal 100 transaksi terbaru</p>
+      <section
+        id="riwayat-pembayaran"
+        aria-labelledby="heading-riwayat-pembayaran"
+        className="scroll-mt-6 space-y-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 id="heading-riwayat-pembayaran" className="text-ink-strong text-lg font-bold">
+              Riwayat pembayaran ({paid.length})
+            </h2>
+            <p className="text-ink-muted text-xs">
+              {historyFilter === "today"
+                ? "Menampilkan transaksi lunas hari ini"
+                : "Menampilkan maksimal 100 transaksi terbaru"}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter riwayat pembayaran">
+            <Button
+              asChild
+              size="sm"
+              variant={historyFilter === "today" ? "default" : "outline"}
+            >
+              <Link href={buildHistoryHref("today", q, filter)}>
+                Lunas hari ini ({todayPaidCount})
+              </Link>
+            </Button>
+            <Button
+              asChild
+              size="sm"
+              variant={historyFilter === "all" ? "default" : "outline"}
+            >
+              <Link href={buildHistoryHref("all", q, filter)}>
+                Semua riwayat ({totalPaidCount})
+              </Link>
+            </Button>
+          </div>
         </div>
 
         {paid.length === 0 ? (
           <EmptyState
             icon={CreditCard}
-            title="Belum ada riwayat pembayaran"
-            description="Transaksi yang sudah dicatat akan muncul di sini beserta tombol unduh dan cetak struk."
+            title={
+              historyFilter === "today" && !q
+                ? "Belum ada pembayaran lunas hari ini"
+                : "Belum ada riwayat pembayaran"
+            }
+            description={
+              historyFilter === "today" || q
+                ? "Tidak ada transaksi pembayaran yang cocok dengan filter atau pencarian saat ini."
+                : "Transaksi yang sudah dicatat akan muncul di sini beserta tombol unduh dan cetak struk."
+            }
+            action={
+              historyFilter === "today" || q ? (
+                <Button asChild variant="outline">
+                  <Link href={buildHistoryHref("all", "", filter)}>Tampilkan Semua Riwayat</Link>
+                </Button>
+              ) : undefined
+            }
           />
         ) : (
           <div className="border-line bg-surface shadow-card overflow-hidden rounded-2xl border">

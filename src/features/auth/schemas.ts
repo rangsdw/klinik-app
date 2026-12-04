@@ -1,5 +1,14 @@
 import { z } from "zod";
+import { jakartaTodayStr } from "@/lib/date";
 import { isIndonesianPhone, normalizeNik, normalizePhone } from "@/lib/normalize";
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function isValidIsoDate(value: string): boolean {
+  if (!ISO_DATE_RE.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
 
 /**
  * Skema Zod dipakai di klien (React Hook Form) dan server (sumber kebenaran).
@@ -30,10 +39,11 @@ export const optionalNikSchema = z
 
 export const birthDateSchema = z
   .string()
+  .trim()
   .min(1, "Tanggal lahir wajib diisi")
-  .refine((v) => !Number.isNaN(Date.parse(v)), "Tanggal lahir tidak valid")
-  .refine((v) => new Date(v) <= new Date(), "Tanggal lahir tidak boleh di masa depan")
-  .refine((v) => new Date(v).getFullYear() >= 1900, "Tanggal lahir tidak valid");
+  .refine((v) => isValidIsoDate(v), "Tanggal lahir tidak valid")
+  .refine((v) => v <= jakartaTodayStr(), "Tanggal lahir tidak boleh di masa depan")
+  .refine((v) => Number(v.slice(0, 4)) >= 1900, "Tanggal lahir tidak valid");
 
 export const loginSchema = z.object({
   identifier: z.string().trim().min(1, "Email atau No. HP wajib diisi"),

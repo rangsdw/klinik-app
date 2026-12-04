@@ -39,46 +39,48 @@ export function DataTable<T>({
   const rest = columns.filter((c) => c !== primary && !c.actions);
 
   return (
-    <div className={cn("border-line bg-surface rounded-xl border", className)}>
+    <div className={cn("border-line bg-surface shadow-card overflow-hidden rounded-xl border", className)}>
       {/* Desktop */}
-      <table className="hidden w-full text-left text-sm md:table">
-        {caption ? <caption className="sr-only">{caption}</caption> : null}
-        <thead>
-          <tr className="border-line border-b">
-            {columns.map((c) => (
-              <th
-                key={c.key}
-                scope="col"
-                className={cn(
-                  "text-ink-soft px-4 py-3 font-semibold whitespace-nowrap",
-                  c.actions && "text-right",
-                  c.className,
-                )}
-              >
-                {c.actions ? <span className="sr-only">{c.header}</span> : c.header}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={rowKey(row)} className="border-line hover:bg-paper border-b last:border-0">
+      <div className="hidden overflow-x-auto md:block">
+        <table className="w-full text-left text-sm">
+          {caption ? <caption className="sr-only">{caption}</caption> : null}
+          <thead className="bg-paper/60">
+            <tr className="border-line border-b">
               {columns.map((c) => (
-                <td
+                <th
                   key={c.key}
+                  scope="col"
                   className={cn(
-                    "text-ink px-4 py-3 align-middle",
+                    "text-ink-soft px-4 py-3 font-semibold whitespace-nowrap",
                     c.actions && "text-right",
                     c.className,
                   )}
                 >
-                  {c.cell(row)}
-                </td>
+                  {c.header}
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={rowKey(row)} className="border-line hover:bg-paper border-b last:border-0">
+                {columns.map((c) => (
+                  <td
+                    key={c.key}
+                    className={cn(
+                      "text-ink px-4 py-3 align-middle",
+                      c.actions && "text-right",
+                      c.className,
+                    )}
+                  >
+                    {c.cell(row)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
 
       {/* Mobile: kartu berlabel */}
       <ul className="divide-line divide-y md:hidden" aria-label={caption}>

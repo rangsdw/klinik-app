@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { loginSchema, registerSchema } from "@/features/auth/schemas";
+import { birthDateSchema, loginSchema, registerSchema } from "@/features/auth/schemas";
+import { jakartaTodayStr } from "@/lib/date";
 
 const valid = {
   name: "Siti Rahmawati",
@@ -49,6 +50,12 @@ describe("registerSchema", () => {
     expect(errorsOf({ ...valid, birthDate: "2999-01-01" }).birthDate).toContain(
       "Tanggal lahir tidak boleh di masa depan",
     );
+  });
+
+  it("menolak tanggal rollover kalender atau format non-ISO dan menerima hari ini WIB", () => {
+    expect(birthDateSchema.safeParse("2026-02-31").success).toBe(false);
+    expect(birthDateSchema.safeParse("Jan 1, 2000").success).toBe(false);
+    expect(birthDateSchema.safeParse(jakartaTodayStr()).success).toBe(true);
   });
 
   it("menolak no. HP tidak valid", () => {

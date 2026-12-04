@@ -284,4 +284,42 @@ describe("antrean walk-in (database)", () => {
     const queues = [res1.queueNumber, res2.queueNumber, resWi.queueNumber].sort((a, b) => a - b);
     expect(queues).toEqual([1, 2, 3]);
   });
+
+  it("mencegah duplikat janji saat walk-in paralel untuk pasien lama yang sama", async () => {
+    const { staff, doctor, schedule } = await createStaffAndDoctor(today, 5);
+    const acc = await newPatientAccount();
+
+    const results = await Promise.allSettled([
+      registerWalkInAppointment(
+        staff.id,
+        {
+          mode: "EXISTING",
+          patientId: acc.patient.id,
+          doctorId: doctor.id,
+          scheduleId: schedule.id,
+          chiefComplaint: "Walk-in paralel A",
+        },
+        today,
+        "09:00",
+      ),
+      registerWalkInAppointment(
+        staff.id,
+        {
+          mode: "EXISTING",
+          patientId: acc.patient.id,
+          doctorId: doctor.id,
+          scheduleId: schedule.id,
+          chiefComplaint: "Walk-in paralel B",
+        },
+        today,
+        "09:00",
+      ),
+    ]);
+
+    const fulfilled = results.filter((r) => r.status === "fulfilled");
+    const rejected = results.filter((r) => r.status === "rejected");
+    expect(fulfilled).toHaveLength(1);
+    expect(rejected).toHaveLength(1);
+    expect((rejected[0] as PromiseRejectedResult).reason).toBeInstanceOf(DuplicateAppointmentError);
+  });
 });

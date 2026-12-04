@@ -156,6 +156,7 @@ function revalidatePharmacyPages() {
   revalidatePath(route);
   revalidatePath("/staf/farmasi/obat");
   revalidatePath("/staf/kasir");
+  revalidatePath("/pasien/riwayat");
   revalidatePath("/dokter/obat");
   revalidatePath("/dokter/periksa");
   revalidatePath("/dokter");

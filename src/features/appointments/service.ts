@@ -213,8 +213,18 @@ export async function bookAppointmentForPatient(
     input.appointmentDate === todayStr ? (currentTimeStr ?? jakartaCurrentTimeStr()) : null;
 
   return db.$transaction(async (tx) => {
+    // Kunci pasien dulu, lalu sesi jadwal SEBELUM read non-locking apa pun agar snapshot MVCC InnoDB diambil setelah kedua kunci dipegang.
+    await tx.$queryRaw`SELECT id FROM patients WHERE id = ${ownedPatient.id} FOR UPDATE`;
     // Kunci baris sesi jadwal agar pengecekan kuota dan penulisan janji berjalan serial per sesi.
     await tx.$queryRaw`SELECT id FROM doctor_schedules WHERE id = ${input.scheduleId} FOR UPDATE`;
+
+    const activePatient = await tx.patient.findFirst({
+      where: activePatientWhere({ id: ownedPatient.id, accountUserId }),
+      select: { id: true },
+    });
+    if (!activePatient) {
+      throw new PatientNotOwnedError();
+    }
 
     const schedule = await tx.doctorSchedule.findUnique({
       where: { id: input.scheduleId },
@@ -1014,6 +1024,12 @@ export async function registerWalkInAppointment(
   const expectedDay = dayOfWeekFromDateStr(todayStr);
 
   return db.$transaction(async (tx) => {
+    // Kunci pasien dulu (untuk mode EXISTING) lalu sesi jadwal dengan urutan lock konsisten.
+    if (input.mode === "EXISTING") {
+      await tx.$queryRaw`SELECT id FROM patients WHERE id = ${input.patientId} FOR UPDATE`;
+    }
+    await tx.$queryRaw`SELECT id FROM doctor_schedules WHERE id = ${input.scheduleId} FOR UPDATE`;
+
     const schedule = await tx.doctorSchedule.findUnique({
       where: { id: input.scheduleId },
       include: {

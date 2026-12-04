@@ -17,6 +17,7 @@ function revalidateInventoryAndDoctorPages() {
   revalidatePath(base);
   revalidatePath(`${base}/kelola`);
   revalidatePath("/staf/farmasi");
+  revalidatePath("/staf/kasir");
   revalidatePath("/dokter/obat");
   revalidatePath("/dokter/periksa");
 }
@@ -30,7 +31,7 @@ const number = (fd: FormData, key: string) =>
 function errorMessage(error: unknown) {
   if (
     error instanceof Error &&
-    ["invalid", "duplicate", "notfound", "expired", "legacy", "stock"].includes(
+    ["invalid", "duplicate", "notfound", "expired", "legacy", "stock", "in_use"].includes(
       error.message
     )
   ) {
@@ -161,12 +162,45 @@ export async function setMedicineActive(fd: FormData): Promise<void> {
     redirect(`${base}?error=invalid`);
   }
 
-  await db.medicine.updateMany({
-    where: { id },
-    data: {
-      isActive: active,
-    },
-  });
+  try {
+    await db.$transaction(
+      async (tx) => {
+        if (!active) {
+          const activePrescriptionCount = await tx.prescriptionItem.count({
+            where: {
+              medicineId: id,
+              medicalRecord: {
+                pharmacyStatus: { in: ["WAITING", "PROCESSING", "READY"] },
+                appointment: { status: { in: ["IN_PROGRESS", "COMPLETED"] } },
+              },
+            },
+          });
+
+          if (activePrescriptionCount > 0) {
+            throw new Error("in_use");
+          }
+        }
+
+        const result = await tx.medicine.updateMany({
+          where: { id },
+          data: {
+            isActive: active,
+          },
+        });
+
+        if (!result.count) {
+          throw new Error("notfound");
+        }
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  } catch (e) {
+    const code = errorMessage(e);
+    if (code === "in_use") {
+      redirect(`${base}/kelola?edit=${encodeURIComponent(id)}&error=in_use`);
+    }
+    redirect(`${base}?error=${code}`);
+  }
 
   revalidateInventoryAndDoctorPages();
   redirect(`${base}?success=1`);

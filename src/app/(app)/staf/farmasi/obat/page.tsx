@@ -35,6 +35,7 @@ const ERRORS: Record<string, string> = {
   expired: "Tanggal kedaluwarsa harus lebih dari hari ini.",
   legacy: "Batch legacy belum diverifikasi.",
   stock: "Stok batch sudah berubah. Muat ulang halaman.",
+  in_use: "Obat tidak dapat dinonaktifkan karena masih digunakan pada e-resep aktif yang belum diserahkan farmasi.",
   failed: "Gagal menyimpan data.",
 };
 

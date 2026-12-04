@@ -388,6 +388,11 @@ export async function saveSoapRecordAction(
         throw new Error(`INVALID_STATUS:${appointment.status}`);
       }
 
+      const todayStr = jakartaTodayStr();
+      if (appointment.status === "CONFIRMED" && toDateInput(appointment.appointmentDate) !== todayStr) {
+        throw new Error("NOT_TODAY");
+      }
+
       // 1. Cek apakah resep sudah dikunci kasir atau staf farmasi
       const existing = await tx.medicalRecord.findUnique({
         where: { appointmentId },
@@ -409,10 +414,20 @@ export async function saveSoapRecordAction(
         throw new Error("ASSESSMENT_REQUIRED");
       }
 
+      const prescriptionsToValidate: { medicineId: string; quantity: number }[] =
+        prescriptions !== undefined
+          ? prescriptions
+          : effectiveCompleted && existing
+            ? await tx.prescriptionItem.findMany({
+                where: { medicalRecordId: existing.id },
+                select: { medicineId: true, quantity: true },
+              })
+            : [];
+
       // 2. Validasi stok obat yang siap diserahkan (batch aktif, belum kedaluwarsa, & terverifikasi, dikurangi resep aktif lain)
-      if (prescriptions && prescriptions.length > 0) {
+      if (prescriptionsToValidate.length > 0) {
         const requestedTotals = new Map<string, number>();
-        for (const item of prescriptions) {
+        for (const item of prescriptionsToValidate) {
           requestedTotals.set(
             item.medicineId,
             (requestedTotals.get(item.medicineId) ?? 0) + item.quantity,
@@ -531,7 +546,7 @@ export async function saveSoapRecordAction(
             },
           });
 
-          const presCount = prescriptions?.length || 0;
+          const presCount = prescriptionsToValidate.length;
           await tx.appointmentHistory.create({
             data: {
               appointmentId,
@@ -576,6 +591,12 @@ export async function saveSoapRecordAction(
         return {
           ok: false,
           message: `Janji temu berstatus ${status} tidak dapat diperiksa atau disimpan rekam medisnya.`,
+        };
+      }
+      if (error.message === "NOT_TODAY") {
+        return {
+          ok: false,
+          message: "Pemeriksaan hanya dapat dimulai atau diselesaikan pada tanggal jadwal hari ini.",
         };
       }
       if (error.message === "PAYMENT_LOCKED") {
