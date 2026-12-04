@@ -22,7 +22,6 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { startExaminationAction } from "../actions";
 import { EditScheduleDialog } from "./edit-schedule-dialog";
-import { MedicalCertificateMenu } from "./medical-certificate-menu";
 import type { AppointmentStatus } from "@prisma/client";
 import type { SerializedMedicine } from "../queries";
 
@@ -113,12 +112,24 @@ export function DoctorAppointmentView({
     router.push(`/dokter?date=${newDate}`);
   }
 
-  async function handleStartExam(id: string) {
+  async function handleStartExam(item: AppointmentItem) {
     try {
-      const res = await startExaminationAction(id);
+      const res = await startExaminationAction(item.id);
       if (res.ok) {
+        try {
+          localStorage.setItem(
+            "active_exam",
+            JSON.stringify({
+              id: item.id,
+              doctorId,
+              patientName: item.patient.name,
+              queueNumber: item.queueNumber,
+            }),
+          );
+          window.dispatchEvent(new Event("active_exam_changed"));
+        } catch {}
         toast.success(res.message);
-        router.refresh();
+        router.push(`/dokter/periksa/${item.id}`);
       } else {
         toast.error(res.message);
       }
@@ -413,97 +424,65 @@ export function DoctorAppointmentView({
                       </div>
 
                       {/* Right: Actions */}
-                      <div className="flex flex-wrap items-center gap-2 self-end sm:self-auto">
-                        {item.status === "CONFIRMED" && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleStartExam(item.id)}
-                            className="h-8 gap-1.5 text-xs text-primary-700 hover:text-primary-800 hover:bg-primary-50"
-                          >
-                            <Play className="size-3.5" />
-                            Panggil Pasien
-                          </Button>
-                        )}
-
+                      <div className="flex shrink-0 flex-wrap items-center gap-2 self-end sm:self-center">
                         {(item.status === "CONFIRMED" || item.status === "IN_PROGRESS") && (
                           <Button
                             variant="outline"
                             size="sm"
                             onClick={() => setEditingAppointment(item)}
-                            className="h-8 gap-1.5 text-xs"
+                            className="h-9 gap-1.5 text-xs"
                           >
                             <CalendarClock className="size-3.5 text-ink-muted" />
                             Ubah Jadwal
                           </Button>
                         )}
 
-                        {(item.status === "CONFIRMED" ||
-                          item.status === "IN_PROGRESS" ||
-                          item.status === "COMPLETED") && (
-                          <>
-                            <MedicalCertificateMenu
-                              appointmentId={item.id}
-                              patientName={item.patient.name}
-                              defaultReason={item.medicalRecord?.assessment || item.chiefComplaint}
-                            />
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              asChild
-                              className="h-8 gap-1.5 text-xs border-primary-300 text-primary-800 hover:bg-primary-50"
-                            >
-                              <Link
-                                href={`/dokter/periksa/${item.id}?tab=prescription`}
-                                onClick={() => {
-                                  if (item.status === "COMPLETED") return;
-                                  try {
-                                    localStorage.setItem(
-                                      "active_exam",
-                                      JSON.stringify({
-                                        id: item.id,
-                                        doctorId,
-                                        patientName: item.patient.name,
-                                        queueNumber: item.queueNumber,
-                                      }),
-                                    );
-                                    window.dispatchEvent(new Event("active_exam_changed"));
-                                  } catch {}
-                                }}
-                              >
-                                <Pill className="size-3.5 text-primary-700" />
-                                {prescriptionsCount > 0 ? "Edit E-Resep" : "Buat E-Resep"}
-                              </Link>
-                            </Button>
+                        {item.status === "CONFIRMED" && (
+                          <Button
+                            size="sm"
+                            onClick={() => handleStartExam(item)}
+                            className="h-9 gap-1.5 text-xs bg-primary-700 hover:bg-primary-800 text-surface"
+                          >
+                            <Play className="size-3.5" />
+                            Panggil Pasien
+                          </Button>
+                        )}
 
-                            <Button
-                              size="sm"
-                              asChild
-                              className="h-8 gap-1.5 text-xs bg-primary-700 hover:bg-primary-800 text-surface"
+                        {(item.status === "IN_PROGRESS" || item.status === "COMPLETED") && (
+                          <Button
+                            size="sm"
+                            variant={item.status === "COMPLETED" ? "outline" : "default"}
+                            asChild
+                            className={
+                              item.status === "COMPLETED"
+                                ? "h-9 gap-1.5 text-xs"
+                                : "h-9 gap-1.5 text-xs bg-primary-700 hover:bg-primary-800 text-surface"
+                            }
+                          >
+                            <Link
+                              href={`/dokter/periksa/${item.id}`}
+                              onClick={() => {
+                                if (item.status === "COMPLETED") return;
+                                try {
+                                  localStorage.setItem(
+                                    "active_exam",
+                                    JSON.stringify({
+                                      id: item.id,
+                                      doctorId,
+                                      patientName: item.patient.name,
+                                      queueNumber: item.queueNumber,
+                                    }),
+                                  );
+                                  window.dispatchEvent(new Event("active_exam_changed"));
+                                } catch {}
+                              }}
                             >
-                              <Link
-                                href={`/dokter/periksa/${item.id}`}
-                                onClick={() => {
-                                  if (item.status === "COMPLETED") return;
-                                  try {
-                                    localStorage.setItem(
-                                      "active_exam",
-                                      JSON.stringify({
-                                        id: item.id,
-                                        doctorId,
-                                        patientName: item.patient.name,
-                                        queueNumber: item.queueNumber,
-                                      }),
-                                    );
-                                    window.dispatchEvent(new Event("active_exam_changed"));
-                                  } catch {}
-                                }}
-                              >
-                                <Stethoscope className="size-3.5" />
-                                {item.status === "COMPLETED" ? "Lihat / Edit SOAP" : "Periksa & SOAP"}
-                              </Link>
-                            </Button>
-                          </>
+                              <Stethoscope className="size-3.5" />
+                              {item.status === "COMPLETED"
+                                ? "Lihat / Edit SOAP"
+                                : "Lanjutkan Periksa"}
+                            </Link>
+                          </Button>
                         )}
                       </div>
                     </div>
