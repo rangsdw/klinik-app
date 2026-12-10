@@ -647,3 +647,77 @@ export async function saveSoapRecordAction(
       : "Draf rekam medis berhasil disimpan.",
   };
 }
+
+export async function updatePatientAlertsAction(
+  patientId: string,
+  appointmentId: string,
+  input: { allergies: string; specialConditions: string },
+): Promise<ActionResult> {
+  const doctor = await requireRole("DOCTOR");
+
+  const appointment = await db.appointment.findFirst({
+    where: {
+      id: appointmentId,
+      patientId,
+      doctorId: doctor.id,
+    },
+    select: { id: true },
+  });
+
+  if (!appointment) {
+    return { ok: false, message: "Akses pasien tidak valid." };
+  }
+
+  const allergies = input.allergies.trim().slice(0, 500);
+  const specialConditions = input.specialConditions.trim().slice(0, 500);
+
+  await db.patient.update({
+    where: { id: patientId },
+    data: {
+      allergies: allergies || null,
+      specialConditions: specialConditions || null,
+    },
+  });
+
+  revalidateDoctorAndQueuePages(appointmentId);
+  return { ok: true, message: "Perhatian khusus pasien berhasil disimpan." };
+}
+
+export async function updatePatientContactFieldAction(
+  patientId: string,
+  field: "address" | "phone",
+  value: string,
+): Promise<ActionResult<{ value: string }>> {
+  await requireRole("DOCTOR");
+
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return {
+      ok: false,
+      message: field === "address" ? "Alamat tidak boleh kosong." : "No. HP tidak boleh kosong.",
+    };
+  }
+
+  const sanitized = field === "phone" ? trimmed.slice(0, 20) : trimmed.slice(0, 500);
+
+  const patient = await db.patient.findFirst({
+    where: { id: patientId, deletedAt: null },
+    select: { id: true },
+  });
+
+  if (!patient) {
+    return { ok: false, message: "Data pasien tidak ditemukan." };
+  }
+
+  await db.patient.update({
+    where: { id: patientId },
+    data: field === "address" ? { address: sanitized } : { phone: sanitized },
+  });
+
+  revalidateDoctorAndQueuePages();
+  return {
+    ok: true,
+    message: field === "address" ? "Alamat pasien berhasil disimpan." : "No. HP pasien berhasil disimpan.",
+    data: { value: sanitized },
+  };
+}

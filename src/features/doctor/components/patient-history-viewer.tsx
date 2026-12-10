@@ -21,7 +21,10 @@ import {
   Hourglass,
   Loader2,
   X,
+  Pencil,
+  Check,
 } from "lucide-react";
+import { updatePatientContactFieldAction } from "../actions";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -107,6 +110,13 @@ export function PatientHistoryViewer({ initialPatients, searchQuery }: Props) {
   const [viewingAppointment, setViewingAppointment] = useState<
     PatientItem["appointments"][0] | null
   >(null);
+  const [editingField, setEditingField] = useState<{
+    patientId: string;
+    field: "address" | "phone";
+  } | null>(null);
+  const [editValue, setEditValue] = useState("");
+  const [isSavingField, setIsSavingField] = useState(false);
+  const [fieldError, setFieldError] = useState<string | null>(null);
   const isFirstRender = useRef(true);
 
   useEffect(() => {
@@ -163,6 +173,118 @@ export function PatientHistoryViewer({ initialPatients, searchQuery }: Props) {
 
   function togglePatient(id: string) {
     setExpandedPatientId((prev) => (prev === id ? null : id));
+  }
+
+  function startEditingField(patientId: string, field: "address" | "phone") {
+    setEditingField({ patientId, field });
+    setEditValue("");
+    setFieldError(null);
+  }
+
+  function cancelEditingField() {
+    setEditingField(null);
+    setEditValue("");
+    setFieldError(null);
+  }
+
+  async function handleSaveField(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingField || isSavingField) return;
+
+    const { patientId, field } = editingField;
+    setIsSavingField(true);
+    setFieldError(null);
+
+    const res = await updatePatientContactFieldAction(patientId, field, editValue);
+    setIsSavingField(false);
+
+    if (!res.ok) {
+      setFieldError(res.message ?? "Gagal menyimpan data pasien.");
+      return;
+    }
+
+    const savedValue = res.data?.value ?? editValue.trim();
+    setPatients((prev) =>
+      prev.map((p) => (p.id === patientId ? { ...p, [field]: savedValue } : p)),
+    );
+    cancelEditingField();
+  }
+
+  function renderContactField(
+    patient: PatientItem,
+    field: "address" | "phone",
+    label: string,
+    placeholder: string,
+  ) {
+    const isEditing =
+      editingField?.patientId === patient.id && editingField.field === field;
+    const rawValue = patient[field]?.trim();
+
+    if (isEditing) {
+      return (
+        <form onSubmit={handleSaveField} className="mt-1 space-y-1.5">
+          <div className="flex items-center gap-1.5">
+            <Input
+              value={editValue}
+              onChange={(e) => setEditValue(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") cancelEditingField();
+              }}
+              placeholder={placeholder}
+              disabled={isSavingField}
+              autoFocus
+              maxLength={field === "phone" ? 20 : 500}
+              className="h-7 bg-surface px-2 text-xs"
+            />
+            <button
+              type="submit"
+              disabled={isSavingField}
+              aria-label={`Simpan ${label}`}
+              className="bg-primary-700 hover:bg-primary-800 inline-flex size-7 shrink-0 items-center justify-center rounded-md text-white transition-colors disabled:opacity-50"
+            >
+              {isSavingField ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : (
+                <Check className="size-3.5" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={cancelEditingField}
+              disabled={isSavingField}
+              aria-label={`Batal ubah ${label}`}
+              className="border-line text-ink-muted hover:text-ink-strong hover:bg-paper inline-flex size-7 shrink-0 items-center justify-center rounded-md border transition-colors"
+            >
+              <X className="size-3.5" />
+            </button>
+          </div>
+          {fieldError && (
+            <p className="text-danger text-[11px] font-medium">{fieldError}</p>
+          )}
+        </form>
+      );
+    }
+
+    if (rawValue) {
+      return (
+        <p className="text-ink-strong mt-0.5 text-xs font-medium">{rawValue}</p>
+      );
+    }
+
+    return (
+      <div className="mt-0.5 flex items-center gap-1.5">
+        <p className="text-ink-strong text-xs font-medium">-</p>
+        <button
+          type="button"
+          onClick={() => startEditingField(patient.id, field)}
+          title={`Tambah ${label}`}
+          aria-label={`Tambah ${label}`}
+          className="text-ink-muted hover:text-primary-700 hover:bg-primary-50 inline-flex size-5 items-center justify-center rounded transition-colors"
+        >
+          <Pencil className="size-3.5" />
+        </button>
+      </div>
+    );
   }
 
   return (
@@ -273,11 +395,14 @@ export function PatientHistoryViewer({ initialPatients, searchQuery }: Props) {
                       <div className="border-line bg-surface grid grid-cols-1 gap-4 rounded-xl border p-4 sm:grid-cols-2">
                         <div className="flex items-start gap-2.5">
                           <MapPin className="text-primary-700 mt-0.5 size-4 shrink-0" />
-                          <div>
+                          <div className="min-w-0 flex-1">
                             <p className="text-ink-muted text-xs">Alamat</p>
-                            <p className="text-ink-strong mt-0.5 text-xs font-medium">
-                              {patient.address || "-"}
-                            </p>
+                            {renderContactField(
+                              patient,
+                              "address",
+                              "Alamat",
+                              "Masukkan alamat pasien...",
+                            )}
                           </div>
                         </div>
 
@@ -298,11 +423,14 @@ export function PatientHistoryViewer({ initialPatients, searchQuery }: Props) {
 
                         <div className="flex items-start gap-2.5">
                           <Phone className="text-primary-700 mt-0.5 size-4 shrink-0" />
-                          <div>
+                          <div className="min-w-0 flex-1">
                             <p className="text-ink-muted text-xs">No. HP</p>
-                            <p className="text-ink-strong mt-0.5 text-xs font-medium">
-                              {patient.phone || "-"}
-                            </p>
+                            {renderContactField(
+                              patient,
+                              "phone",
+                              "No. HP",
+                              "Contoh: 081234567890",
+                            )}
                           </div>
                         </div>
 

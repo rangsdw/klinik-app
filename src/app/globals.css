@@ -160,12 +160,18 @@
   html {
     @apply font-sans;
     -webkit-text-size-adjust: 100%;
+    scrollbar-gutter: stable;
     scrollbar-color: var(--color-line-strong) var(--color-paper);
     scroll-padding-top: 5rem;
   }
   body {
     @apply bg-background text-foreground antialiased;
     font-feature-settings: "cv11", "ss01";
+  }
+  body[data-scroll-locked] {
+    padding-right: 0 !important;
+    margin-right: 0 !important;
+    --removed-body-scroll-bar-size: 0px !important;
   }
   h1,
   h2,

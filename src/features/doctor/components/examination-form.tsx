@@ -23,7 +23,9 @@ import {
   PackageCheck,
   ChevronDown,
   ChevronUp,
+  X,
 } from "lucide-react";
+import { NativeSelect } from "@/components/ui-kit/native-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -32,7 +34,15 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { saveSoapRecordAction } from "../actions";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { saveSoapRecordAction, updatePatientAlertsAction } from "../actions";
 import type { SerializedMedicine } from "../queries";
 import { MedicalCertificateMenu } from "./medical-certificate-menu";
 import { getMedicineImageUrl } from "@/features/pharmacy/medicine-image";
@@ -176,6 +186,110 @@ export function ExaminationForm({
   const [loading, setLoading] = useState(false);
   const [draftRestored, setDraftRestored] = useState(false);
   const [showPastHistory, setShowPastHistory] = useState(false);
+  const [expandedPastVisitId, setExpandedPastVisitId] = useState<string | null>(null);
+
+type AlertCategory = "Alergi" | "Riwayat Penyakit" | "Kondisi Khusus" | "Lainnya";
+type AlertItem = { category: AlertCategory; text: string };
+
+const ALERT_CATEGORIES: AlertCategory[] = [
+  "Alergi",
+  "Riwayat Penyakit",
+  "Kondisi Khusus",
+  "Lainnya",
+];
+
+function parseAlertItems(allergiesRaw?: string | null, conditionsRaw?: string | null): AlertItem[] {
+  const items: AlertItem[] = [];
+  if (allergiesRaw && allergiesRaw.trim()) {
+    for (const part of allergiesRaw.split(/[,;\n]+/)) {
+      const text = part.trim();
+      if (text) items.push({ category: "Alergi", text });
+    }
+  }
+  if (conditionsRaw && conditionsRaw.trim()) {
+    for (const line of conditionsRaw.split(/\n+/)) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      const matchedCat = ALERT_CATEGORIES.find(
+        (cat) => cat !== "Alergi" && trimmed.startsWith(`${cat}: `),
+      );
+      if (matchedCat) {
+        const text = trimmed.slice(matchedCat.length + 2).trim();
+        if (text) items.push({ category: matchedCat, text });
+      } else {
+        items.push({ category: "Kondisi Khusus", text: trimmed });
+      }
+    }
+  }
+  return items;
+}
+
+function serializeAlertItems(items: AlertItem[]) {
+  const allergies = items
+    .filter((i) => i.category === "Alergi")
+    .map((i) => i.text.trim())
+    .filter(Boolean)
+    .join(", ");
+  const specialConditions = items
+    .filter((i) => i.category !== "Alergi")
+    .map((i) => `${i.category}: ${i.text.trim()}`)
+    .filter(Boolean)
+    .join("\n");
+  return { allergies, specialConditions };
+}
+
+  const [alertItems, setAlertItems] = useState<AlertItem[]>(() =>
+    parseAlertItems(appointment.patient.allergies, appointment.patient.specialConditions),
+  );
+  const [alertModalOpen, setAlertModalOpen] = useState(false);
+  const [newAlertCategory, setNewAlertCategory] = useState<AlertCategory>("Alergi");
+  const [newAlertText, setNewAlertText] = useState("");
+  const [savingAlerts, setSavingAlerts] = useState(false);
+
+  function openAlertModal() {
+    setNewAlertCategory("Alergi");
+    setNewAlertText("");
+    setAlertModalOpen(true);
+  }
+
+  async function persistAlertItems(nextItems: AlertItem[], successMessage: string) {
+    setSavingAlerts(true);
+    try {
+      const payload = serializeAlertItems(nextItems);
+      const res = await updatePatientAlertsAction(appointment.patient.id, appointment.id, payload);
+      if (!res.ok) {
+        toast.error(res.message || "Gagal menyimpan perhatian khusus.");
+        return false;
+      }
+      setAlertItems(nextItems);
+      toast.success(successMessage);
+      router.refresh();
+      return true;
+    } catch {
+      toast.error("Terjadi kendala saat menyimpan perhatian khusus.");
+      return false;
+    } finally {
+      setSavingAlerts(false);
+    }
+  }
+
+  async function handleAddAlertItem(e: React.FormEvent) {
+    e.preventDefault();
+    const text = newAlertText.trim();
+    if (!text) return;
+
+    const nextItems = [...alertItems, { category: newAlertCategory, text }];
+    const ok = await persistAlertItems(nextItems, "Perhatian khusus ditambahkan.");
+    if (ok) {
+      setAlertModalOpen(false);
+      setNewAlertText("");
+    }
+  }
+
+  async function handleRemoveAlertItem(index: number) {
+    const nextItems = alertItems.filter((_, idx) => idx !== index);
+    await persistAlertItems(nextItems, "Perhatian khusus dihapus.");
+  }
 
   const pharmacyStatus = rec?.pharmacyStatus;
   const isPharmacyLocked = Boolean(pharmacyStatus && pharmacyStatus !== "WAITING");
@@ -191,7 +305,11 @@ export function ExaminationForm({
     } catch { }
   }
 
-  const patientAllergies = (appointment.patient.allergies || "").toLowerCase();
+  const patientAllergies = alertItems
+    .filter((i) => i.category === "Alergi")
+    .map((i) => i.text)
+    .join(", ")
+    .toLowerCase();
   function checkAllergyRisk(medName: string) {
     if (!patientAllergies.trim()) return false;
     const keywords = patientAllergies
@@ -536,106 +654,316 @@ export function ExaminationForm({
             </div>
           </div>
 
-          {/* Red Flag Warning */}
-          {(appointment.patient.allergies || appointment.patient.specialConditions) && (
-            <div className="mt-4 rounded-xl border border-danger/30 bg-danger-soft p-3 text-sm text-danger-ink">
-              <div className="flex items-start gap-2">
-                <AlertTriangle className="size-4 shrink-0 mt-0.5 text-danger" />
-                <div>
-                  <p className="font-bold">Perhatian Khusus Medis (Red Flag):</p>
-                  {appointment.patient.allergies && (
-                    <p>
-                      <span className="font-semibold">Riwayat Alergi:</span>{" "}
-                      {appointment.patient.allergies}
-                    </p>
-                  )}
-                  {appointment.patient.specialConditions && (
-                    <p>
-                      <span className="font-semibold">Kondisi Khusus:</span>{" "}
-                      {appointment.patient.specialConditions}
-                    </p>
-                  )}
+          {/* Perhatian Khusus */}
+          {alertItems.length > 0 ? (
+            <div className="mt-4 flex items-start justify-between gap-4 rounded-2xl border border-red-200/80 bg-gradient-to-r from-red-50/90 via-red-50/40 to-white px-4 py-3.5 shadow-xs">
+              <div className="flex min-w-0 flex-1 items-start gap-3.5">
+                <div className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl border border-red-100 bg-white text-red-600 shadow-xs">
+                  <AlertTriangle className="size-5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-ink-strong">Perhatian Khusus</p>
+                  <ul className="mt-1.5 space-y-1">
+                    {alertItems.map((item, idx) => (
+                      <li
+                        key={`${item.category}-${item.text}-${idx}`}
+                        className="text-xs text-ink-soft break-words"
+                      >
+                        <span className="font-medium text-red-800">{item.category}:</span>{" "}
+                        {item.text}
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               </div>
+
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                onClick={openAlertModal}
+                title="Tambah Perhatian Khusus"
+                className="size-9 shrink-0 rounded-xl border-red-200 bg-white text-red-700 hover:bg-red-50 hover:text-red-800"
+              >
+                <Plus className="size-4" />
+              </Button>
+            </div>
+          ) : (
+            <div className="mt-3 flex justify-end">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                onClick={openAlertModal}
+                title="Tambah Perhatian Khusus"
+                className="size-9 rounded-xl border-line bg-surface text-ink-soft hover:border-red-200 hover:bg-red-50/60 hover:text-red-700"
+              >
+                <Plus className="size-4" />
+              </Button>
             </div>
           )}
+
+          {/* Dialog Tambah Perhatian Khusus */}
+          <Dialog open={alertModalOpen} onOpenChange={setAlertModalOpen}>
+            <DialogContent className="sm:max-w-md max-h-[85vh] overflow-y-auto">
+              <DialogHeader>
+                <DialogTitle className="text-base">Perhatian Khusus</DialogTitle>
+                <DialogDescription className="text-xs">
+                  Kelola daftar catatan penting atau tambahkan perhatian khusus baru untuk pasien.
+                </DialogDescription>
+              </DialogHeader>
+
+              {alertItems.length > 0 && (
+                <div className="space-y-2 rounded-xl border border-line bg-paper/60 p-3">
+                  <p className="text-xs font-semibold text-ink-strong">Daftar Saat Ini</p>
+                  <ul className="space-y-1.5">
+                    {alertItems.map((item, idx) => (
+                      <li
+                        key={`modal-${item.category}-${item.text}-${idx}`}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs"
+                      >
+                        <span className="break-words text-ink-soft">
+                          <span className="font-semibold text-red-800">{item.category}:</span>{" "}
+                          {item.text}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={savingAlerts}
+                          onClick={() => handleRemoveAlertItem(idx)}
+                          title="Hapus item"
+                          className="shrink-0 rounded-md p-1 text-ink-muted transition-colors hover:bg-red-50 hover:text-red-700 disabled:opacity-40"
+                        >
+                          <X className="size-3.5" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              <form onSubmit={handleAddAlertItem} className="space-y-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="alert-category" className="text-xs font-medium">
+                    Kategori
+                  </Label>
+                  <NativeSelect
+                    id="alert-category"
+                    value={newAlertCategory}
+                    onChange={(e) => setNewAlertCategory(e.target.value as AlertCategory)}
+                  >
+                    {ALERT_CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="alert-text" className="text-xs font-medium">
+                    Keterangan
+                  </Label>
+                  <Input
+                    id="alert-text"
+                    required
+                    value={newAlertText}
+                    onChange={(e) => setNewAlertText(e.target.value)}
+                    placeholder={
+                      newAlertCategory === "Alergi"
+                        ? "Contoh: Amoksisilin, Ibuprofen, Udang..."
+                        : newAlertCategory === "Riwayat Penyakit"
+                          ? "Contoh: Hipertensi, Asma, Diabetes..."
+                          : newAlertCategory === "Kondisi Khusus"
+                            ? "Contoh: Ibu hamil trimester 2, Gangguan ginjal..."
+                            : "Tuliskan catatan perhatian khusus..."
+                    }
+                  />
+                </div>
+                <DialogFooter>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setAlertModalOpen(false)}
+                    disabled={savingAlerts}
+                  >
+                    Batal
+                  </Button>
+                  <Button
+                    type="submit"
+                    disabled={savingAlerts || !newAlertText.trim()}
+                    className="bg-primary-700 hover:bg-primary-800 text-surface"
+                  >
+                    {savingAlerts ? "Menyimpan..." : "Tambahkan"}
+                  </Button>
+                </DialogFooter>
+              </form>
+            </DialogContent>
+          </Dialog>
         </CardContent>
       </Card>
 
-      {/* Riwayat Kunjungan Sebelumnya */}
+      {/* Riwayat Kunjungan */}
       {pastAppointments.length > 0 && (
-        <Card className="border-line bg-surface">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <History className="size-4 text-primary-700" />
-                <h3 className="text-sm font-semibold text-ink-strong">
-                  Riwayat Medis Pasien Sebelumnya ({pastAppointments.length} Kunjungan Terakhir)
-                </h3>
-              </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => setShowPastHistory(!showPastHistory)}
-                className="text-xs text-primary-700 hover:bg-primary-50 h-8 gap-1"
-              >
-                <span>{showPastHistory ? "Tutup Riwayat" : "Lihat Riwayat"}</span>
-                {showPastHistory ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
-              </Button>
+        <div className="rounded-xl border border-line bg-surface px-4 py-2.5 shadow-xs">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <History className="size-4 text-primary-700" />
+              <h3 className="text-sm font-semibold text-ink-strong">Riwayat Kunjungan</h3>
             </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setShowPastHistory(!showPastHistory)}
+              className="h-7 gap-1 px-2 text-xs text-primary-700 hover:bg-primary-50"
+            >
+              <span>{showPastHistory ? "Tutup" : "Lihat Riwayat"}</span>
+              {showPastHistory ? (
+                <ChevronUp className="size-3.5" />
+              ) : (
+                <ChevronDown className="size-3.5" />
+              )}
+            </Button>
+          </div>
 
-            {showPastHistory && (
-              <div className="mt-4 space-y-3 pt-3 border-t border-line">
+          <div
+            className={`grid transition-all duration-300 ease-out ${
+              showPastHistory ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+            }`}
+          >
+            <div className="overflow-hidden">
+              <div className="mt-2.5 space-y-2 border-t border-line pt-2.5">
                 {pastAppointments.map((past) => {
                   const pastRec = past.medicalRecord;
                   if (!pastRec) return null;
+                  const isDetailOpen = expandedPastVisitId === past.id;
+                  const hasPastVitals =
+                    pastRec.bloodPressure ||
+                    pastRec.bodyTemperature != null ||
+                    pastRec.bodyWeight != null ||
+                    pastRec.pulseRate != null;
+
                   return (
-                    <div key={past.id} className="rounded-lg border border-line bg-paper/60 p-3.5 space-y-2 text-xs">
-                      <div className="flex items-center justify-between flex-wrap gap-2">
-                        <span className="font-semibold text-ink-strong">
+                    <div
+                      key={past.id}
+                      className="rounded-lg border border-line bg-paper/50 px-3 py-2 text-xs transition-colors"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-medium text-ink-strong">
                           {new Date(past.appointmentDate).toLocaleDateString("id-ID", {
                             day: "numeric",
                             month: "long",
                             year: "numeric",
-                          })} · dr. {past.doctor.name}
+                          })}{" "}
+                          · {past.doctor.name}
                         </span>
-                        {pastRec.pharmacyStatus && (
-                          <Badge variant="outline" className="text-[10px] bg-surface">
-                            Farmasi: {pastRec.pharmacyStatus === "DISPENSED" ? "Obat Diserahkan" : pastRec.pharmacyStatus}
-                          </Badge>
-                        )}
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() =>
+                            setExpandedPastVisitId(isDetailOpen ? null : past.id)
+                          }
+                          className="h-7 gap-1 px-2.5 text-[11px]"
+                        >
+                          <span>{isDetailOpen ? "Tutup Detail" : "Detail"}</span>
+                          <ChevronDown
+                            className={`size-3 transition-transform duration-300 ${
+                              isDetailOpen ? "rotate-180" : ""
+                            }`}
+                          />
+                        </Button>
                       </div>
 
-                      {pastRec.assessment && (
-                        <p className="text-ink-strong">
-                          <span className="font-semibold text-primary-800">Diagnosis:</span> {pastRec.assessment}
-                        </p>
-                      )}
+                      <div
+                        className={`grid transition-all duration-300 ease-out ${
+                          isDetailOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+                        }`}
+                      >
+                        <div className="overflow-hidden">
+                          <div className="mt-2.5 space-y-2.5 border-t border-line pt-2.5">
+                            {hasPastVitals && (
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-semibold text-ink-strong">Vital:</span>
+                                {pastRec.bloodPressure && (
+                                  <span className="rounded bg-surface px-2 py-0.5 border border-line text-[11px] text-ink-soft">
+                                    TD: {pastRec.bloodPressure} mmHg
+                                  </span>
+                                )}
+                                {pastRec.bodyTemperature != null && (
+                                  <span className="rounded bg-surface px-2 py-0.5 border border-line text-[11px] text-ink-soft">
+                                    Suhu: {pastRec.bodyTemperature}°C
+                                  </span>
+                                )}
+                                {pastRec.bodyWeight != null && (
+                                  <span className="rounded bg-surface px-2 py-0.5 border border-line text-[11px] text-ink-soft">
+                                    BB: {pastRec.bodyWeight} kg
+                                  </span>
+                                )}
+                                {pastRec.pulseRate != null && (
+                                  <span className="rounded bg-surface px-2 py-0.5 border border-line text-[11px] text-ink-soft">
+                                    Nadi: {pastRec.pulseRate} bpm
+                                  </span>
+                                )}
+                              </div>
+                            )}
 
-                      {pastRec.plan && (
-                        <p className="text-ink-soft">
-                          <span className="font-medium text-ink-strong">Tindakan:</span> {pastRec.plan}
-                        </p>
-                      )}
+                            <div className="grid gap-2 sm:grid-cols-2">
+                              <div className="rounded-lg border border-line bg-surface p-2">
+                                <span className="font-bold text-primary-800">S — Subjective</span>
+                                <p className="mt-0.5 text-ink-soft whitespace-pre-wrap">
+                                  {pastRec.subjective || "-"}
+                                </p>
+                              </div>
+                              <div className="rounded-lg border border-line bg-surface p-2">
+                                <span className="font-bold text-primary-800">O — Objective</span>
+                                <p className="mt-0.5 text-ink-soft whitespace-pre-wrap">
+                                  {pastRec.objective || "-"}
+                                </p>
+                              </div>
+                              <div className="rounded-lg border border-line bg-surface p-2">
+                                <span className="font-bold text-primary-800">A — Assessment</span>
+                                <p className="mt-0.5 font-medium text-ink-strong whitespace-pre-wrap">
+                                  {pastRec.assessment || "-"}
+                                </p>
+                              </div>
+                              <div className="rounded-lg border border-line bg-surface p-2">
+                                <span className="font-bold text-primary-800">P — Plan</span>
+                                <p className="mt-0.5 text-ink-soft whitespace-pre-wrap">
+                                  {pastRec.plan || "-"}
+                                </p>
+                              </div>
+                            </div>
 
-                      {pastRec.prescriptions && pastRec.prescriptions.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                          <span className="font-medium text-ink-muted">Obat:</span>
-                          {pastRec.prescriptions.map((pr) => (
-                            <span key={pr.id} className="rounded bg-surface px-2 py-0.5 border border-line text-[11px] text-ink-soft">
-                              {pr.medicine.name} (x{pr.quantity}) · {pr.dosageInstructions}
-                            </span>
-                          ))}
+                            {pastRec.prescriptions && pastRec.prescriptions.length > 0 && (
+                              <div className="pt-1.5">
+                                <p className="mb-2 font-semibold text-ink-strong">
+                                  Obat yang Diberikan:
+                                </p>
+                                <div className="flex flex-wrap gap-2">
+                                  {pastRec.prescriptions.map((pr) => (
+                                    <span
+                                      key={pr.id}
+                                      className="rounded-lg bg-surface px-2.5 py-1 border border-line text-[11px] text-ink-soft"
+                                    >
+                                      <span className="font-semibold text-ink-strong">
+                                        {pr.medicine.name}
+                                      </span>{" "}
+                                      (x{pr.quantity} {pr.medicine.unit}) · {pr.dosageInstructions}
+                                    </span>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                          </div>
                         </div>
-                      )}
+                      </div>
                     </div>
                   );
                 })}
               </div>
-            )}
-          </CardContent>
-        </Card>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Main Form: SOAP & E-Resep */}
@@ -663,12 +991,12 @@ export function ExaminationForm({
             value="soap"
             className="space-y-6 pt-4 data-[state=active]:animate-in data-[state=active]:fade-in-50 data-[state=active]:slide-in-from-left-4 duration-300 ease-out focus-visible:outline-none"
           >
-            {/* Tanda Vital Pasien */}
+            {/* Vital Pasien */}
             <Card className="border-line bg-surface">
               <CardHeader className="border-b border-line pb-3">
                 <CardTitle className="text-sm font-semibold text-ink-strong flex items-center gap-2">
                   <Activity className="size-4 text-primary-600" />
-                  <span>Tanda-Tanda Vital Pasien</span>
+                  <span>Vital Pasien</span>
                 </CardTitle>
               </CardHeader>
               <CardContent className="p-4">
